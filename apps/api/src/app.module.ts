@@ -34,6 +34,7 @@ import { DeliveryGateModule } from "./notifications/delivery-gate.module";
 import { ArtefactPreviewModule } from "./artefacts/artefact-preview.module";
 import { ImportModule } from "./import/import.module";
 import { ConnectionsModule } from "./connections/connections.module";
+import { ExternalActionsModule } from "./external-actions/external-actions.module";
 
 @Module({
   imports: [
@@ -74,6 +75,9 @@ import { ConnectionsModule } from "./connections/connections.module";
     ImportModule,
     // R31-A connections backend SA-only (slots/credential/revoke/test honest NOT_CONNECTED).
     ConnectionsModule,
+    // Unified external-action gate + emergency stop (Appendix B): every
+    // external executor must pass this gate; no live channel enabled.
+    ExternalActionsModule,
   ],
   // AuthController (Run16 B2): power grants, break-glass two-step,
   // offboarding, back-channel logout. Global guard + @Roles apply;
