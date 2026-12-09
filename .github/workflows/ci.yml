@@ -1,0 +1,241 @@
+# Agency OS CI
+# Runs on every push + PR. RBAC/isolation tests run on EVERY release, not once
+# (standing rule from Phase 1; FAILURE-REGISTRY F-06/F-07).
+# Any failure here blocks merge. There is no "merge anyway" path in CI.
+#
+# Run16 Loop4 Y1 (run16/28 section 6 defects): this workflow had NEVER run
+# (no git remote), so CI-green is NOT-RUN until a remote exists and a run
+# passes. Fixed here: migrate deploy (not migrate dev), web+api builds,
+# RLS proof, API e2e and demo-seed checker gated, useless shared-nothing
+# install job removed, Node pinned in the guards job. Known remaining
+# gaps, documented not hidden:
+#  - Lint wired Run19 Worker C: ESLint 10 flat config per package
+#    (shared eslint.config.base.mjs) + root scripts; `pnpm lint` is a
+#    blocking step in typecheck-build below. Pre-existing findings are
+#    baselined in per-package eslint-suppressions.json (89 at HEAD
+#    4036d58: api 54, web 26, db 1, scripts 8) so CI fails only on NEW
+#    violations (100 on the Run19 tree incl. parallel source work);
+#    suppressions must be pruned as findings are fixed,
+#    never grown silently. Local VM lint ran via scratch install
+#    (shared node_modules cannot be reinstalled here); first remote
+#    run is still the only proof the CI lint step itself passes.
+#  - Prisma engine download via Node was broken locally (ECONNRESET);
+#    `db:generate` on a fresh CI runner is unproven either way.
+#    Run18 Worker E root cause (local VM only, not repo/lockfile):
+#    workspace FS forbids chown (pnpm install EPERM on .modules.yaml)
+#    and the VM blocks writing downloaded binary tarballs/engines
+#    (next tarball + schema-engine.gz write EPERM, surfaced by Prisma
+#    as ECONNRESET). Fresh-copy install on a chown-capable FS added
+#    754/755 packages, lockfile up to date. None of this predicts a
+#    GitHub runner; first remote run is still the only CI proof.
+#  - Guards run in preview mode: the wired demo seed + in-app role
+#    self-selection are WARNINGs, not failures (founder-preview state).
+#    The manual real-build-guards job below runs them strict and is
+#    EXPECTED to fail until real auth/API wiring replace both.
+name: ci
+
+# R26-E hardening: least-privilege token, superseded runs cancelled,
+# every job time-boxed (a hung gate must fail loudly, not burn silently).
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  # Run 15 stop-the-bleeding: the repo's actual (only) branch is `master`
+  # and there is no git remote yet, so CI filtered to `main` never ran.
+  # `master` is the live branch; `main` is kept so a future rename does
+  # not silently disable CI again. No gate below was weakened.
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+jobs:
+  guards:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      # F-125/F-173: no demo-module import, no Vendor entry. Preview-mode
+      # WARNING for in-app role self-selection (see header); strict mode
+      # is the real-build-guards job.
+      - run: node scripts/guard-switcher.mjs
+      # Env/config demo flag must be off. Preview-mode WARNING for the
+      # wired demo-seed code constant (see header).
+      - run: node scripts/guard-demo.mjs
+      # R26-E high gates (ratchet mode): broader secret scan (redacted,
+      # allowlist-staleness fails), caller-coverage (new route without
+      # web caller / external / disabled-reason fails), duplicate-truth
+      # grep (growth/new file fails). Strict
+      # launch versions run in real-build-guards below.
+      - run: node scripts/r26-secret-scan.mjs
+      - run: node scripts/r26-caller-coverage.mjs
+      - run: node scripts/r26-duplicate-truth.mjs
+      - run: node scripts/r26-duplicate-truth.mjs --self-test
+      # R37-D (D-03): actions SHA-pinned (SHAs resolved from the v4
+      # tags via GitHub 2026-12-09; Dependabot proposes pin bumps),
+      # SBOM fresh vs lockfile, CSP flip-state consistent
+      # (docs/CSP-F357-DECISION.md). Image digests/CodeQL: residual,
+      # need registry/remote.
+      - run: node scripts/r37-supply-chain.mjs
+      - run: node scripts/r37-csp-flip-gate.mjs
+
+  # Manual only: strict guards for a real/production build. Expected to
+  # FAIL today (wired demo seed + role self-selection still present);
+  # that failure is the correct signal. Never make this a push gate
+  # until both are actually removed, and never weaken it to pass.
+  real-build-guards:
+    timeout-minutes: 10
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      AGENCY_OS_REAL_BUILD: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - run: node scripts/guard-switcher.mjs
+      - run: node scripts/guard-demo.mjs
+      # R26-E strict launch gates: every route accounted, duplicate
+      # truth = 0. Expected FAIL today (wired demo seed remains;
+      # R37-D classifier: 2 runtime hits) — correct signal, never weaken.
+      - run: node scripts/r26-caller-coverage.mjs --strict
+      - run: node scripts/r26-duplicate-truth.mjs --strict
+      - run: node scripts/r26-secret-scan.mjs
+
+  typecheck-build:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Lint first (no generated client needed): turbo per-package
+      # eslint + root scripts, baselined suppressions, new violations
+      # fail. See header.
+      - run: pnpm lint
+      # API typecheck/build need the generated Prisma client types.
+      - run: pnpm db:generate
+      - run: pnpm typecheck
+      - run: pnpm --filter @agency-os/shared build
+      - run: pnpm --filter @agency-os/api build
+      # Web build with NEXT_PUBLIC_API_BASE_URL unset (preview state:
+      # labelled demo seed, zero fetches). A set value would flip demo
+      # off and point the client at an unproven API.
+      - run: pnpm --filter @agency-os/web build
+
+  test:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18.6
+        env:
+          POSTGRES_USER: agencyos
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: agencyos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U agencyos -d agencyos_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8.1
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://agencyos:ci-only@localhost:5432/agencyos_test?schema=public
+      DIRECT_URL: postgresql://agencyos:ci-only@localhost:5432/agencyos_test?schema=public
+      VALKEY_URL: redis://localhost:6379
+      DEMO_SEED_ENABLED: "false"
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      # migrate deploy, NOT root `pnpm db:migrate` (= prisma migrate dev:
+      # interactive/shadow-DB semantics, wrong for CI). This is also the
+      # first real-Postgres (non-PGlite) migration evidence when it runs.
+      - run: pnpm --filter @agency-os/db migrate:deploy
+      # RBAC + tenant-isolation matrix FIRST. These tests failing blocks the release.
+      - run: pnpm test:isolation
+      # R26-E: coverage floor was unenforced (no --coverage anywhere).
+      # API suite runs WITH coverage (all-src collect + ratchet floor in
+      # apps/api/jest.config.js); web node:test suite runs explicitly.
+      - run: pnpm --filter @agency-os/api exec jest --runInBand --coverage
+      - run: pnpm --filter @agency-os/web test
+
+  # The proofs Run 16 actually relies on, gated (run16/28 section 6.2).
+  # RLS proof + API e2e use PGlite (transitive Prisma dependency, found
+  # via the pnpm store scan in both scripts) -- PGlite evidence only,
+  # not real-Postgres/pooling proof. API e2e Layer A needs apps/api/dist
+  # + packages/shared/dist; demo checker needs apps/web typescript and
+  # NEXT_PUBLIC_API_BASE_URL unset.
+  proofs:
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: pnpm --filter @agency-os/shared build
+      - run: pnpm --filter @agency-os/api build
+      - run: node scripts/db/run16-rls-proof.mjs
+      # R25-G: gated proofs were NOT-RUN everywhere (skip-by-default and
+      # absent from CI). Run15 RLS + Run21 audit-chain now gate here.
+      # Run18 DB-runtime stays out: PGlite single-backend socket dies on
+      # its concurrency probes (16/20 locally); it needs real PG18.6.
+      - run: node scripts/db/run15-rls-proof.mjs
+      - run: RUN21_AUDIT_DB=1 NODE_OPTIONS=--experimental-vm-modules pnpm --filter @agency-os/api exec jest --testPathPatterns=run21-audit-chain-head --runInBand
+      - run: node scripts/run16-api-e2e.mjs
+      - run: node scripts/check-demo-seed.mjs
+
+  # Manual only (R26-E): HTTP smoke probe + local-fake load harness +
+  # health probe against the built web app. Rendered Playwright smoke
+  # is NOT-RUN until @playwright/test is a dependency (spec ready at
+  # scripts/r26-playwright-smoke.spec.mjs); probe prints NOT-RUN lines.
+  smoke-load-health:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @agency-os/shared build
+      - run: pnpm --filter @agency-os/web build
+      - run: node scripts/r26-prod-build-guard.mjs
+      - name: start web + HTTP smoke + perf budget
+        run: |
+          pnpm --filter @agency-os/web start &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/ >/dev/null && break; sleep 2; done
+          BASE=http://127.0.0.1:3000 node scripts/r26-smoke-probe.mjs
+          BASE=http://127.0.0.1:3000 node scripts/perf-observability-local.mjs
+      - run: node scripts/r26-load-local.mjs
+      - run: node scripts/r26-health-probe.mjs
