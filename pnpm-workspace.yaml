@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+  # R34-A: dot-dir scratch copies under apps/ (e.g. apps/.r34-scratch, a
+  # duplicate-name copy of @agency-os/web) must never become workspace
+  # members — turbo aborts lint/build discovery on the duplicate name.
+  # Scratch belongs outside apps/ or in a dot-dir excluded here.
+  - "!apps/.*"
+  - "!packages/.*"

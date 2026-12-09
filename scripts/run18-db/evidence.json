@@ -1,0 +1,270 @@
+{
+  "scope": "PGlite PG17.5 WASM via pglite-socket; NOT PG18.6/PgBouncer/login-auth",
+  "dbVersion": "PostgreSQL 17.5 on wasm32-unknown-linux-gnu, compiled by emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.74 (1092ec30a3fb1d46b1782ff1b4db5094d3d06ae5), 32-bit",
+  "migrationsApplied": [
+    "20261208203000_foundation_core_rls",
+    "20261208210000_auth_bootstrap_webhook_rls",
+    "20261208233000_run15_rls_hardening",
+    "20261209003000_run16_canonical_models",
+    "20261209003100_run16_canonical_rls",
+    "20261209003200_run16_rls_auth_handoff",
+    "20261209010000_run18_partial_refunds_invoice_sequence",
+    "20261209020000_run18_rls_fit",
+    "20261209030000_run21_audit_chain_head",
+    "20261209040000_run24_f1_razorpay_assignment_rls",
+    "20261209050000_r26_craft_competitor_claims"
+  ],
+  "migrationFailures": [],
+  "catalog": {
+    "tables": 68,
+    "forced": 68,
+    "policies": 255
+  },
+  "limitLoginAuthAndRolePin": {
+    "wrongPassword": {
+      "u": "postgres",
+      "s": "postgres"
+    },
+    "nonexistentUser": {
+      "u": "postgres",
+      "s": "postgres"
+    },
+    "rolePin": {
+      "u": "postgres",
+      "s": "postgres"
+    }
+  },
+  "effectiveRoleInTx": {
+    "u": "agency_app",
+    "s": "postgres",
+    "super": false,
+    "bypass": false
+  },
+  "partialRefundOutcome": "partial-refund-ok:PARTIALLY_REFUNDED",
+  "outboxProcessed": {
+    "delivered": [
+      "c04b9d79-8e68-4e8b-a504-b1482b4e55dd",
+      "0bb04348-e504-4d86-bd85-ed5a48398812",
+      "73701e97-1555-43a6-a788-b19ce6f32190",
+      "f0bf1213-c718-4eb5-83a3-95fd8b5e569b",
+      "ce43b776-3a1d-40d6-834d-72633aeb26c5",
+      "7eb765e6-ab05-42c9-8a52-64f13cf1443e",
+      "c1700755-3e5f-4d44-8742-69d8a5ffe694",
+      "8d747a3f-03a2-4e53-a4b7-0a9265d76084",
+      "571ec21b-d345-4c48-95b3-fa10aebfcd11"
+    ],
+    "retried": [],
+    "deadLettered": [],
+    "suppressed": []
+  },
+  "rawRlsClientAInvoices": [
+    {
+      "id": "6e8da298-a4b6-4658-b962-215697aa6aff",
+      "status": "PAID"
+    },
+    {
+      "id": "31fcaf81-0f5c-422b-b3d3-8e584f6c2d61",
+      "status": "SENT"
+    }
+  ],
+  "prismaSessionUserNoTx": {
+    "u": "postgres",
+    "s": "postgres"
+  },
+  "auditByAction": [
+    {
+      "action": "approval.approved",
+      "n": 1
+    },
+    {
+      "action": "approval.create",
+      "n": 1
+    },
+    {
+      "action": "client.active",
+      "n": 1
+    },
+    {
+      "action": "cost.record",
+      "n": 1
+    },
+    {
+      "action": "f120.create",
+      "n": 1
+    },
+    {
+      "action": "f120.in_progress",
+      "n": 1
+    },
+    {
+      "action": "f120.inventoried",
+      "n": 1
+    },
+    {
+      "action": "f120.verified",
+      "n": 1
+    },
+    {
+      "action": "invoice.create",
+      "n": 2
+    },
+    {
+      "action": "invoice.issued",
+      "n": 2
+    },
+    {
+      "action": "invoice.sent",
+      "n": 2
+    },
+    {
+      "action": "lead.convert",
+      "n": 1
+    },
+    {
+      "action": "lead.create",
+      "n": 6
+    },
+    {
+      "action": "lead.stage.DISCOVERY",
+      "n": 3
+    },
+    {
+      "action": "lead.stage.PROPOSAL",
+      "n": 1
+    },
+    {
+      "action": "lead.stage.SIGNED_CONTRACT",
+      "n": 1
+    },
+    {
+      "action": "outbox.enqueue",
+      "n": 1
+    },
+    {
+      "action": "payment.record",
+      "n": 3
+    },
+    {
+      "action": "payment.refund",
+      "n": 2
+    },
+    {
+      "action": "proposal.accepted",
+      "n": 1
+    },
+    {
+      "action": "proposal.create",
+      "n": 1
+    },
+    {
+      "action": "proposal.sent",
+      "n": 1
+    },
+    {
+      "action": "report.approved",
+      "n": 1
+    },
+    {
+      "action": "report.create",
+      "n": 1
+    },
+    {
+      "action": "report.in_review",
+      "n": 1
+    },
+    {
+      "action": "report.published",
+      "n": 1
+    },
+    {
+      "action": "report.section.upsert",
+      "n": 1
+    },
+    {
+      "action": "report.verdict",
+      "n": 1
+    },
+    {
+      "action": "retainer.active",
+      "n": 1
+    },
+    {
+      "action": "retainer.create",
+      "n": 1
+    }
+  ],
+  "auditTotal": 43,
+  "auditChain": {
+    "total": 43,
+    "hashed": 43,
+    "distinct_prev": 42
+  },
+  "httpAmLeadListCount": 2,
+  "httpAmSeesSaCreatedLead": true,
+  "txConnectionRetries": 27,
+  "parallelScopedTx": {
+    "ms": 3296,
+    "results": [
+      {
+        "ok": true,
+        "expectTenant": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "seen": [
+          "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        ]
+      },
+      {
+        "ok": true,
+        "expectTenant": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "seen": []
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": false,
+        "error": "Server has closed the connection."
+      },
+      {
+        "ok": true,
+        "expectTenant": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        "seen": []
+      }
+    ]
+  },
+  "parallelOcc": [
+    "ok",
+    "err:STALE_VERSION"
+  ],
+  "parallelAuditAppends": [
+    {
+      "ok": true,
+      "id": "bc91f48f-e31c-4204-bbad-75287d2c212a"
+    },
+    {
+      "ok": true,
+      "id": "ca2c809e-deff-4c7f-882e-05792c9c87f2"
+    }
+  ],
+  "auditPrevHashForks": []
+}
