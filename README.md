@@ -2,7 +2,7 @@
 
 - **Scope LOCKED:** internal operating system for ONE social media / digital agency. **NOT SaaS.**
 - **Quality bar:** Advanced, Dubai / US top-agency standard. No feature cuts.
-- **Status:** built UI/roles + backend code/schema exist; production BLOCK (no hosted DB/API/Keycloak proof, no real login/client workflow live). Public repo for audit. CI file pushed in commit 035dcda; CI result unverified. **No real credentials, no real client data, no real APIs, no real money in this repo.**
+- **Status:** built UI/roles + backend code/schema exist; production BLOCK (no hosted DB/API/Keycloak proof, no real login/client workflow live). Public repo for audit. CI GREEN verified: run #4 commit 5a93336 (guards/typecheck-build/proofs/test pass) https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48396444252 **No real credentials, no real client data, no real APIs, no real money in this repo.**
 - **Authority:** `~/workspace/research_notes/agency-os/DECISIONS.md` (D-01–D-10). Where this repo and a D-decision disagree, the D-decision governs — flag the conflict, never silently pick a side. The one known conflict is recorded in `ADRs/ADR-011-break-glass-expiry-conflict.md`.
 - **Labels:** **Verified** = confirmed by a live/official source opened directly. **Partial** = one source only, or a mechanism confirmed with the consequence judged. **Unverified** = a design decision / judgement. No invented statistics anywhere.
 

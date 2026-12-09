@@ -1943,7 +1943,7 @@ data isolation; demo labelled; production BLOCK until live proof).
   one client workflow.
 
 ## Gaps vs repo (priority)
-1. CI: 3 failures fixed in 5a93336, run result pending verification.
+1. CI: GREEN verified run #4 commit 5a93336, https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48396444252 (guards/typecheck-build/proofs/test pass).
 2. Real Keycloak login/MFA, hosted Postgres RLS proof, DB-backed core.
 3. Projects section not built; dummy/in-memory domain repository.
 4. Playwright E2E NOT-RUN; backup restore drill not proven.
@@ -1962,6 +1962,65 @@ external channel.
 Existing partial controls: report publish gate (approved version,
 maker != publisher, audit), power grants with suspend kill-switch,
 fail-closed OAuth slots, notification quiet hours/DLQ design.
-Missing: unified external-action registry/gate, emergency stop for
-queues, version-bound approval for content/ads/messages, 18 tests.
-Implement after CI green, before any live channel.
+Implemented (mock-only, no live channel): unified gate
+apps/api/src/external-actions/ + emergency stop + version-bound
+approval; 19 tests pass locally (PUB-01..18 + self/expired approval).
+Still missing: persisted stop/idempotency/audit in DB+worker, live
+provider adapters (disabled), staging proof.
+
+# Appendix C — Staging verification plan + PUB-01..18 (10 Dec 2026)
+
+Verified state: remote main HEAD 4d4f07f; CI GREEN run #4 commit
+5a93336 https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48396444252
+Production BLOCK. No live external calls, no prod secrets/data in staging.
+
+## Staging infra, dependency order
+1. GitHub staging environment + protected deployment (required checks, manual approval).
+2. Separate staging hosting, DNS, TLS (staging subdomains only).
+3. Hosted PostgreSQL 18: non-superuser app role, migrations, FORCE RLS, pooling concurrency proof (tenant A/B alternating).
+4. Keycloak staging realm/client: PKCE, MFA, audience/azp pin, refresh/logout/revocation, disabled-user test.
+5. API deploy + /health /ready probes.
+6. Valkey/BullMQ workers: outbox/inbox, bounded retry, DLQ, emergency-stop check in worker.
+7. Object storage staging bucket, tenant-scoped signed access.
+8. Sandbox/mock integrations only; live channels disabled.
+9. Synthetic multi-tenant fixtures (2 tenants, all roles).
+10. One E2E client workflow: invite -> task -> submit -> client approval (exact version) -> ticket -> notification (mock/sandbox).
+11. Monitoring/alerts, encrypted backup + isolated restore drill (measured RPO/RTO), rollback script tested.
+
+Owner-provided prerequisites: Mumbai VPS/Coolify payment, DNS/Cloudflare
+access, hardware MFA enrolment, WhatsApp WABA inventory or zero-confirmation.
+Later: Razorpay test keys, OAuth app approvals, GSTIN/CA sign-off.
+
+Risks/rollback: staging-only data; migrations forward-only with backup
+before apply; rollback = redeploy previous image + restore staging DB
+snapshot; never weaken CI/RLS guards for green.
+
+## PUB-01..18 acceptance tests (mock executor, provider count asserted)
+Common: preconditions = approved v3/hash, connected mock account unless
+stated; assertions = gate decision + audit entry + provider request count.
+Status PASS = local jest 19/19 (apps/api/test/external-action-gate.spec.ts);
+staging DB/queue assertions NOT_RUN until staging exists.
+
+| ID | Actor/tenant | Action | Expected | Provider req | Status |
+|---|---|---|---|---|---|
+| PUB-01 | AI agent, A | publish | BLOCKED | 0 | PASS local |
+| PUB-02 | employee no perm, A | publish | BLOCKED | 0 | PASS local |
+| PUB-03 | client, A | publish direct | BLOCKED | 0 | PASS local |
+| PUB-04 | operator, A acct B | publish | BLOCKED tenant mismatch | 0 | PASS local |
+| PUB-05 | operator, A draft | publish no approval | BLOCKED | 0 | PASS local |
+| PUB-06 | operator, A edited v4 | publish | BLOCKED version/hash, approval EXPIRED | 0 | PASS local |
+| PUB-07 | operator, A revoked approval | scheduled execute | BLOCKED | 0 | PASS local |
+| PUB-08 | operator, A cancelled | publish | BLOCKED | 0 | PASS local |
+| PUB-09 | operator, A expired token | publish | BLOCKED | 0 | PASS local |
+| PUB-10 | operator, A timeout | execute+retry same key | AMBIGUOUS then BLOCKED, no duplicate | 1 | PASS local |
+| PUB-11 | operator, A 429 | execute | RATE_LIMITED, key not consumed, retry OK | 2 | PASS local |
+| PUB-12 | operator, wrong acct mapping | publish | BLOCKED | 0 | PASS local |
+| PUB-13 | SA stop + operator | execute queued | BLOCKED until SA clears | 0 | PASS local |
+| PUB-14 | operator, revoked acct | publish | BLOCKED | 0 | PASS local |
+| PUB-15 | AI agent w/ SA role claim | tool call | BLOCKED server-side | 0 | PASS local |
+| PUB-16 | operator success+denied | execute | audit has both, reasons recorded | 1 | PASS local |
+| PUB-17 | scheduled, no exec auth / terminated | execute | BLOCKED, records retained | 0 | PASS local |
+| PUB-18 | operator, platform 500 | execute, recover new key | BLOCKED w/ reason, recovery EXECUTED, dup key BLOCKED | 3 | PASS local |
+
+DB/queue assertions per test (staging): approval row status, audit row,
+outbox/job state, DLQ entry on ambiguous/failure — NOT_RUN (no staging DB).
