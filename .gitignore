@@ -1,0 +1,12 @@
+node_modules/
+.next/
+.turbo/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+coverage/
+.vercel-flat-manifest.json
+*.tsbuildinfo
+.port-markers/
