@@ -1179,3 +1179,25 @@ th, td { vertical-align: middle; }
     overflow-x: visible !important;
   }
 }
+
+/* Action Centre redesign (founder reference 2026-12-10) */
+:root{--sidebar:#4a0e18;--sidebar-raised:#671627;--sidebar-border:#7a2436}
+.mh-sidebar{background:linear-gradient(180deg,#5c1220,#3d0a14)!important}
+.ac-hero{background:linear-gradient(120deg,#7a1626,#4a0e18 70%);color:#fff7ec;border-radius:18px;padding:22px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;box-shadow:0 12px 28px rgba(74,14,24,.25)}
+.ac-hero h2{font-family:var(--font-serif,Georgia,serif);font-size:30px;margin:0}
+.ac-hero p{opacity:.92;margin:6px 0 14px}
+.ac-btn{background:#fff7ec;color:#5c1220;border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.ac-stats{display:grid;gap:6px;font-weight:700}
+.ac-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.ac-kpi{background:#fffdf8;border:1px solid #ead9ce;border-radius:16px;padding:16px;text-align:left;cursor:pointer}
+.ac-kpi b{font-size:32px;color:#4a0e18;display:block}
+.ac-kpi span{color:#6b554d;font-size:13px}
+.ac-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ac-quick button{background:#fff7f0;border:1px solid #ead9ce;border-radius:14px;padding:14px 8px;font-weight:700;color:#5c1220;cursor:pointer}
+@media(max-width:1023px){.mh-tabbar{background:#4a0e18!important;border-radius:18px 18px 0 0}.mh-tabbar button{color:#f7e8dd}.mh-tabbar button[aria-current="page"]{color:#fff;box-shadow:inset 0 2px 0 #fff}}
+@media(max-width:640px){.ac-grid{grid-template-columns:1fr 1fr}.ac-quick{grid-template-columns:repeat(4,1fr)}.ac-hero h2{font-size:24px}}
+
+/* UX audit priority fixes 2026-12-10 */
+:focus-visible{outline:3px solid #7a1626;outline-offset:2px}
+button,a{min-height:44px}
+@media(max-width:640px){.hs-money-figs{display:grid!important;grid-template-columns:1fr 1fr;gap:10px}.ac-kpi b{font-size:26px}}

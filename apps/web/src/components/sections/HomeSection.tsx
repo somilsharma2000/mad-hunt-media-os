@@ -1119,6 +1119,30 @@ export default function HomeSection({
 
       {/* Pulse + ONE status line (F-B02/B04): no date line, no identity
           repeat — H1 + chip already locate the viewer. */}
+      <section className="ac-hero" aria-label="Agency Pulse">
+        <div>
+          <h2>Agency Pulse</h2>
+          <p>{decisions.length} items need your attention today. Demo preview — figures are labelled demo, not real metrics.</p>
+          <button type="button" className="ac-btn" onClick={() => go("approvals")}>Review &amp; Take Action →</button>
+        </div>
+        <div className="ac-stats">
+          <span>{clients.length} Clients</span>
+          <span>{waitingApprovals.length} Approvals waiting</span>
+          <span>{openTickets.length} Tickets open</span>
+        </div>
+      </section>
+      <div className="ac-grid" aria-label="Key counts">
+        <button type="button" className="ac-kpi" onClick={() => go("clients")}><span>Clients in setup</span><b>{setupClients.length}</b><span>Awaiting confirmation</span></button>
+        <button type="button" className="ac-kpi" onClick={() => go("approvals")}><span>Approvals</span><b>{waitingApprovals.length}</b><span>Waiting for review</span></button>
+        <button type="button" className="ac-kpi" onClick={() => go("tickets")}><span>Tickets</span><b>{openTickets.length}</b><span>Open right now</span></button>
+        <button type="button" className="ac-kpi" onClick={() => go("team")}><span>Open tasks</span><b>{openTaskCount}</b><span>Across the team</span></button>
+      </div>
+      <div className="ac-quick" aria-label="Quick actions">
+        <button type="button" onClick={() => go("clients")}>Clients</button>
+        <button type="button" onClick={() => go("approvals")}>Approvals</button>
+        <button type="button" onClick={() => go("reports")}>Reports</button>
+        <button type="button" onClick={() => go("tickets")}>Tickets</button>
+      </div>
       <header style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <h2 className="hs-greeting">{greeting}</h2>
         <p className="hs-pulse">{pulse}</p>
