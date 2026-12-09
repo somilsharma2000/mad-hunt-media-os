@@ -47,6 +47,9 @@ const hits = [];
 for (const f of files) {
   let text;
   try { text = readFileSync(join(root, f), "utf8"); } catch { continue; }
+  // Strip embedded base64 image payloads (screenshot SVGs): random base64
+  // false-positives token patterns; surrounding markup still scanned.
+  text = text.replace(/data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+/g, "data:image;base64,STRIPPED");
   text.split("\n").forEach((line, i) => {
     for (const [name, re] of PATTERNS) {
       if (!re.test(line)) continue;

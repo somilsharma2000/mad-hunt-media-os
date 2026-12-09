@@ -745,8 +745,17 @@ async function main() {
     `super=${cat.app_super} bypassrls=${cat.app_bypass} login=${cat.app_login}`);
   record("CAT03", "SECURITY_ALERT enum value present (migration 2)",
     cat.security_alert === true, `present=${cat.security_alert}`);
-  record("CAT04", "all 56 canonical tables present",
-    cat.tables === 56, `tables=${cat.tables}`);
+  // Canonical inventory generated from Prisma schema (no @@map, so model
+  // name = table name); catches drift instead of a stale hard-coded count.
+  const schema = readFileSync(join(repoRoot, "packages/db/prisma/schema.prisma"), "utf8");
+  const models = [...schema.matchAll(/^model\s+(\w+)\s*\{/gm)].map((m) => m[1]).sort();
+  const actual = (await db.query(
+    "SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).rows.map((r) => r.tablename);
+  const missing = models.filter((m) => !actual.includes(m));
+  const extra = actual.filter((t) => !models.includes(t));
+  record("CAT04", `all ${models.length} canonical tables present (schema inventory)`,
+    missing.length === 0 && extra.length === 0,
+    `tables=${cat.tables} models=${models.length} missing=${missing.join(",") || "none"} extra=${extra.join(",") || "none"}`);
 
   await db.exec(SEED);
   record("SEED", "dummy fixtures seeded as owner", true, "ok");
