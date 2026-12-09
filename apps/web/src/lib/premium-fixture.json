@@ -1,0 +1,658 @@
+{
+    "_meta": {
+        "alignsTo": "apps/web/src/lib/data.ts types: Client, Invoice, Task, Approval, Ticket, TeamMember, AuditEvent (demo meta on every row)",
+        "anchorDate": "2026-12-09",
+        "demoMeta": {
+            "assumptionNote": "Fabricated fixture for premium screen proof; not a client fact.",
+            "dataOrigin": "demo_seed",
+            "demoPackVersion": "r31-premium-fixture.1"
+        },
+        "fixtureVersion": "r31-premium-fixture.1",
+        "label": "DEMO FIXTURE \u2014 INTERNAL ONLY. Every name, amount, date and metric below is fabricated for screen-density proof. Never deploy, never show to a client, never copy into real records.",
+        "whyFictionalNames": "Real roster brands must not carry invented retainers/metrics (demo-seed.ts rule). Fictional-but-plausible brands give realistic density without fabricating facts about real clients. Swap in roster names only with founder-confirmed figures."
+    },
+    "approvals": [
+        {
+            "approver": "Demo Account Manager",
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "fileName": "aurelia-festive-reel-v3.mp4",
+            "id": "fx-appr-01",
+            "maker": "Demo Editor",
+            "status": "waiting",
+            "title": "Festive reel v3 \u2014 client approval",
+            "version": 3,
+            "waitingHours": 26
+        },
+        {
+            "approver": "Demo Account Manager",
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "fileName": "northbeam-dec-calendar.pdf",
+            "id": "fx-appr-02",
+            "maker": "Demo Strategist",
+            "status": "changes_requested",
+            "title": "December calendar \u2014 18 posts",
+            "version": 2,
+            "waitingHours": 5
+        },
+        {
+            "approver": "Demo Media Buyer",
+            "clientId": "fx-vertex-realty",
+            "clientName": "Vertex Realty Group",
+            "fileName": "vertex-launch-creatives-b.zip",
+            "id": "fx-appr-03",
+            "maker": "Demo Designer",
+            "status": "waiting",
+            "title": "Launch ad creatives \u2014 set B",
+            "version": 1,
+            "waitingHours": 49
+        },
+        {
+            "approver": "Demo Account Manager",
+            "clientId": "fx-kesar-foods",
+            "clientName": "Kesar Foods & Spices Co.",
+            "fileName": "kesar-winter-selects.pdf",
+            "id": "fx-appr-04",
+            "maker": "Demo Photographer",
+            "status": "approved",
+            "title": "Winter range pack shots \u2014 selects",
+            "version": 1,
+            "waitingHours": 0
+        },
+        {
+            "approver": "Demo Account Manager",
+            "clientId": "fx-orchid-interiors",
+            "clientName": "Orchid Interiors",
+            "fileName": "orchid-identity-route-a.mp4",
+            "id": "fx-appr-05",
+            "maker": "Demo Designer",
+            "status": "waiting",
+            "title": "Identity route A \u2014 moodfilm",
+            "version": 1,
+            "waitingHours": 3
+        }
+    ],
+    "auditLog": [
+        {
+            "action": "invoice.issued",
+            "actor": "Super Admin (fixture)",
+            "at": "2026-12-04T11:22:00+05:30",
+            "detail": "fx-inv-1044 issued to Northbeam Clinics",
+            "id": 9001
+        },
+        {
+            "action": "approval.requested",
+            "actor": "Demo Account Manager",
+            "at": "2026-12-08T10:05:00+05:30",
+            "detail": "Festive reel v3 sent for client approval",
+            "id": 9002
+        },
+        {
+            "action": "dunning.day14",
+            "actor": "System (fixture)",
+            "at": "2026-12-08T09:00:00+05:30",
+            "detail": "fx-inv-1036 dunning stage advanced to day14",
+            "id": 9003
+        },
+        {
+            "action": "ticket.raised",
+            "actor": "Demo Media Buyer",
+            "at": "2026-12-09T09:41:00+05:30",
+            "detail": "Ad account spend cap reached mid-campaign",
+            "id": 9004
+        },
+        {
+            "action": "client.paused",
+            "actor": "Super Admin (fixture)",
+            "at": "2026-11-30T16:30:00+05:30",
+            "detail": "Lumen Fitness Studios paused; portal read-only",
+            "id": 9005
+        },
+        {
+            "action": "payment.matched",
+            "actor": "Demo Finance",
+            "at": "2026-12-06T13:14:00+05:30",
+            "detail": "fx-inv-1041 reconciled as matched",
+            "id": 9006
+        }
+    ],
+    "clients": [
+        {
+            "contactName": "Demo Contact A",
+            "email": "demo-a@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-01",
+            "id": "fx-aurelia-jewels",
+            "name": "Aurelia Jewels",
+            "niche": "Fine jewellery retail",
+            "phone": "DEMO-PHONE",
+            "relationship": "Retainer since Apr 2026 (fixture)",
+            "retainerBase": 145000,
+            "retainerTax": 26100,
+            "retainerTotal": 171100,
+            "services": [
+                "Social Media Management",
+                "Shoot & Production",
+                "Paid Ads (Meta+Google)"
+            ],
+            "setupNotes": "Fixture: Meta ad account mapping pending SA connection.",
+            "setupStatus": "setup_pending",
+            "status": "active"
+        },
+        {
+            "contactName": "Demo Contact B",
+            "email": "demo-b@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-02",
+            "id": "fx-northbeam-clinics",
+            "name": "Northbeam Clinics",
+            "niche": "Multi-location diagnostics",
+            "phone": "DEMO-PHONE",
+            "relationship": "Retainer since Jul 2026 (fixture)",
+            "retainerBase": 85000,
+            "retainerTax": 15300,
+            "retainerTotal": 100300,
+            "services": [
+                "Social Media Management",
+                "SEO",
+                "WhatsApp Automation"
+            ],
+            "setupNotes": "Fixture: GA4 property access requested.",
+            "setupStatus": "setup_pending",
+            "status": "active"
+        },
+        {
+            "contactName": "Demo Contact C",
+            "email": "demo-c@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-03",
+            "id": "fx-kesar-foods",
+            "name": "Kesar Foods & Spices Co.",
+            "niche": "D2C packaged foods",
+            "phone": "DEMO-PHONE",
+            "relationship": "Retainer since Sep 2026 (fixture)",
+            "retainerBase": 60000,
+            "retainerTax": 10800,
+            "retainerTotal": 70800,
+            "services": [
+                "Content Creation",
+                "Paid Ads (Meta+Google)"
+            ],
+            "setupNotes": "Fixture: product catalogue feed review.",
+            "setupStatus": "setup_pending",
+            "status": "active"
+        },
+        {
+            "contactName": "Demo Contact D",
+            "email": "demo-d@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-04",
+            "id": "fx-vertex-realty",
+            "name": "Vertex Realty Group",
+            "niche": "Residential real estate",
+            "phone": "DEMO-PHONE",
+            "relationship": "Retainer since Jan 2026 (fixture)",
+            "retainerBase": 220000,
+            "retainerTax": 39600,
+            "retainerTotal": 259600,
+            "services": [
+                "Paid Ads (Meta+Google)",
+                "Branding & Strategy",
+                "Website Design",
+                "Podcast"
+            ],
+            "setupNotes": "Fixture: CRM webhook mapping in progress.",
+            "setupStatus": "setup_pending",
+            "status": "active"
+        },
+        {
+            "contactName": "Demo Contact E",
+            "email": "demo-e@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-05",
+            "id": "fx-lumen-fitness",
+            "name": "Lumen Fitness Studios",
+            "niche": "Boutique fitness chain",
+            "phone": "DEMO-PHONE",
+            "relationship": "Paused Nov 2026, resume Jan 2027 (fixture)",
+            "retainerBase": 45000,
+            "retainerTax": 8100,
+            "retainerTotal": 53100,
+            "services": [
+                "Social Media Management"
+            ],
+            "setupNotes": "Fixture: paused by client; portal read-only.",
+            "setupStatus": "setup_pending",
+            "status": "paused"
+        },
+        {
+            "contactName": "Demo Contact F",
+            "email": "demo-f@example.invalid",
+            "evidence": "fixture",
+            "gstin": "DEMO-GSTIN-06",
+            "id": "fx-orchid-interiors",
+            "name": "Orchid Interiors",
+            "niche": "Interior design studio",
+            "phone": "DEMO-PHONE",
+            "relationship": "Onboarding, contract signature pending (fixture)",
+            "retainerBase": null,
+            "retainerTax": null,
+            "retainerTotal": null,
+            "services": [
+                "Branding & Strategy",
+                "Website Design"
+            ],
+            "setupNotes": "Fixture: no retainer figure until contract signed \u2014 screen must render the null state cleanly.",
+            "setupStatus": "setup_pending",
+            "status": "setup_pending"
+        }
+    ],
+    "invoices": [
+        {
+            "base": 220000,
+            "clientId": "fx-vertex-realty",
+            "clientName": "Vertex Realty Group",
+            "description": "December retainer \u2014 paid media, brand, web",
+            "dueDate": "2026-12-08",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 19800,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 19800
+            },
+            "id": "fx-inv-1041",
+            "issuedDate": "2026-12-01",
+            "reconciliation": "matched",
+            "status": "paid",
+            "tax": 39600,
+            "total": 259600
+        },
+        {
+            "base": 172500,
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "description": "December retainer + festive shoot day",
+            "dueDate": "2026-12-16",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 0,
+                "igst": 31050,
+                "placeOfSupply": "Maharashtra (demo assumption)",
+                "ratePct": 18,
+                "sgst": 0
+            },
+            "id": "fx-inv-1042",
+            "issuedDate": "2026-12-02",
+            "reconciliation": "not_run",
+            "status": "pending",
+            "tax": 31050,
+            "total": 203550
+        },
+        {
+            "base": 85000,
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "description": "November retainer \u2014 social, SEO, WhatsApp",
+            "dueDate": "2026-11-17",
+            "dunningStage": "day14",
+            "gst": {
+                "cgst": 7650,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 7650
+            },
+            "id": "fx-inv-1036",
+            "issuedDate": "2026-11-03",
+            "reconciliation": "variance_flagged",
+            "status": "overdue",
+            "tax": 15300,
+            "total": 100300
+        },
+        {
+            "base": 60000,
+            "clientId": "fx-kesar-foods",
+            "clientName": "Kesar Foods & Spices Co.",
+            "description": "December retainer \u2014 content + ads",
+            "dueDate": "2026-12-17",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 5400,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 5400
+            },
+            "id": "fx-inv-1043",
+            "issuedDate": "2026-12-03",
+            "reconciliation": "not_run",
+            "status": "pending",
+            "tax": 10800,
+            "total": 70800
+        },
+        {
+            "base": 96250,
+            "clientId": "fx-kesar-foods",
+            "clientName": "Kesar Foods & Spices Co.",
+            "description": "Ad spend pass-through \u2014 November (Meta)",
+            "dueDate": "2026-12-05",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 8662.5,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 8662.5
+            },
+            "id": "fx-inv-1039",
+            "issuedDate": "2026-12-01",
+            "reconciliation": "matched",
+            "status": "paid",
+            "tax": 17325,
+            "total": 113575
+        },
+        {
+            "base": 45000,
+            "clientId": "fx-lumen-fitness",
+            "clientName": "Lumen Fitness Studios",
+            "description": "October retainer \u2014 final before pause",
+            "dueDate": "2026-10-16",
+            "dunningStage": "day30",
+            "gst": {
+                "cgst": 4050,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 4050
+            },
+            "id": "fx-inv-1028",
+            "issuedDate": "2026-10-02",
+            "reconciliation": "not_run",
+            "status": "overdue",
+            "tax": 8100,
+            "total": 53100
+        },
+        {
+            "base": 85000,
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "description": "December retainer \u2014 social, SEO, WhatsApp",
+            "dueDate": "2026-12-18",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 7650,
+                "igst": 0,
+                "placeOfSupply": "Rajasthan (demo assumption)",
+                "ratePct": 18,
+                "sgst": 7650
+            },
+            "id": "fx-inv-1044",
+            "issuedDate": "2026-12-04",
+            "reconciliation": "not_run",
+            "status": "pending",
+            "tax": 15300,
+            "total": 100300
+        },
+        {
+            "base": 38500,
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "description": "Website landing page \u2014 milestone 2 of 3",
+            "dueDate": "2026-12-05",
+            "dunningStage": "none",
+            "gst": {
+                "cgst": 0,
+                "igst": 6930,
+                "placeOfSupply": "Maharashtra (demo assumption)",
+                "ratePct": 18,
+                "sgst": 0
+            },
+            "id": "fx-inv-1040",
+            "issuedDate": "2026-11-28",
+            "reconciliation": "matched",
+            "status": "paid",
+            "tax": 6930,
+            "total": 45430
+        }
+    ],
+    "screenTargets": {
+        "densityChecks": [
+            "No two adjacent rows share identical amount/status/date (R30 Devil S2 identical-demo-rows failure)",
+            "Long names truncate gracefully: 'Kesar Foods & Spices Co.' at 390px",
+            "Null retainer (Orchid Interiors) renders an honest setup-pending state, not \u20b90",
+            "Overdue red appears only on fx-inv-1036/fx-inv-1028 and the breached P1 ticket \u2014 no fake urgency elsewhere",
+            "INR formatting Indian digit grouping (\u20b92,59,600 not \u20b9259,600)",
+            "Mixed GST: CGST+SGST rows and IGST rows both render; totals equal base+tax on every row"
+        ],
+        "primary": "Super Admin home + Finance + Clients list at 1440px and 390px",
+        "secondary": "Client detail (Vertex Realty Group \u2014 densest) and Client portal view (Aurelia Jewels)"
+    },
+    "tasks": [
+        {
+            "assignee": "Demo Editor",
+            "assigneeRole": "Video Editor",
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "dueDate": "2026-12-10",
+            "id": "fx-task-01",
+            "status": "in_review",
+            "title": "Festive collection reel \u2014 final cut v3"
+        },
+        {
+            "assignee": "Demo Strategist",
+            "assigneeRole": "Content Strategist",
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "dueDate": "2026-12-11",
+            "id": "fx-task-02",
+            "status": "in_progress",
+            "title": "December content calendar (18 posts)"
+        },
+        {
+            "assignee": "Demo Media Buyer",
+            "assigneeRole": "Performance Marketer",
+            "clientId": "fx-vertex-realty",
+            "clientName": "Vertex Realty Group",
+            "dueDate": "2026-12-09",
+            "id": "fx-task-03",
+            "status": "in_progress",
+            "title": "Lead-gen campaign restructure \u2014 3 ad sets"
+        },
+        {
+            "assignee": "Demo Photographer",
+            "assigneeRole": "Photographer",
+            "clientId": "fx-kesar-foods",
+            "clientName": "Kesar Foods & Spices Co.",
+            "dueDate": "2026-12-14",
+            "id": "fx-task-04",
+            "status": "todo",
+            "title": "Product shoot \u2014 winter spice range (14 SKUs)"
+        },
+        {
+            "assignee": "Demo Designer",
+            "assigneeRole": "Brand Designer",
+            "clientId": "fx-orchid-interiors",
+            "clientName": "Orchid Interiors",
+            "dueDate": "2026-12-18",
+            "id": "fx-task-05",
+            "status": "todo",
+            "title": "Brand identity routes \u2014 2 directions"
+        },
+        {
+            "assignee": "Demo Account Manager",
+            "assigneeRole": "Account Manager",
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "dueDate": "2026-12-09",
+            "id": "fx-task-06",
+            "status": "in_review",
+            "title": "November performance report \u2014 draft"
+        },
+        {
+            "assignee": "Demo Automation Lead",
+            "assigneeRole": "Automation Specialist",
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "dueDate": "2026-12-08",
+            "id": "fx-task-07",
+            "status": "done",
+            "title": "WhatsApp appointment reminder flow QA"
+        },
+        {
+            "assignee": "Demo Editor",
+            "assigneeRole": "Video Editor",
+            "clientId": "fx-vertex-realty",
+            "clientName": "Vertex Realty Group",
+            "dueDate": "2026-12-16",
+            "id": "fx-task-08",
+            "status": "todo",
+            "title": "Podcast episode 12 \u2014 edit + show notes"
+        },
+        {
+            "assignee": "Demo Account Manager",
+            "assigneeRole": "Account Manager",
+            "clientId": "fx-lumen-fitness",
+            "clientName": "Lumen Fitness Studios",
+            "dueDate": "2026-12-05",
+            "id": "fx-task-09",
+            "status": "done",
+            "title": "Pause handover pack \u2014 asset archive"
+        },
+        {
+            "assignee": "Demo SEO Specialist",
+            "assigneeRole": "SEO Specialist",
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "dueDate": "2026-12-12",
+            "id": "fx-task-10",
+            "status": "in_progress",
+            "title": "SEO technical audit \u2014 42 findings triage"
+        }
+    ],
+    "team": [
+        {
+            "clients": [
+                "Aurelia Jewels",
+                "Northbeam Clinics",
+                "Kesar Foods & Spices Co."
+            ],
+            "id": "fx-team-am",
+            "name": "Demo Account Manager",
+            "role": "Account Manager"
+        },
+        {
+            "clients": [
+                "Aurelia Jewels",
+                "Vertex Realty Group"
+            ],
+            "id": "fx-team-editor",
+            "name": "Demo Editor",
+            "role": "Video Editor"
+        },
+        {
+            "clients": [
+                "Vertex Realty Group",
+                "Kesar Foods & Spices Co."
+            ],
+            "id": "fx-team-media",
+            "name": "Demo Media Buyer",
+            "role": "Performance Marketer"
+        },
+        {
+            "clients": [
+                "Orchid Interiors",
+                "Vertex Realty Group"
+            ],
+            "id": "fx-team-designer",
+            "name": "Demo Designer",
+            "role": "Brand Designer"
+        },
+        {
+            "clients": [
+                "Northbeam Clinics"
+            ],
+            "id": "fx-team-seo",
+            "name": "Demo SEO Specialist",
+            "role": "SEO Specialist"
+        },
+        {
+            "clients": [
+                "Kesar Foods & Spices Co.",
+                "Aurelia Jewels"
+            ],
+            "id": "fx-team-photo",
+            "name": "Demo Photographer",
+            "role": "Photographer"
+        }
+    ],
+    "tickets": [
+        {
+            "assignee": "Demo Ops",
+            "clientId": "fx-aurelia-jewels",
+            "clientName": "Aurelia Jewels",
+            "id": "fx-tkt-01",
+            "priority": "high",
+            "raisedBy": "Demo Account Manager",
+            "slaBreached": false,
+            "slaDue": "2026-12-09T18:00:00+05:30",
+            "slaPriority": "P2",
+            "status": "in_progress",
+            "title": "Instagram login checkpoint on client account"
+        },
+        {
+            "assignee": "Demo Finance",
+            "clientId": "fx-northbeam-clinics",
+            "clientName": "Northbeam Clinics",
+            "id": "fx-tkt-02",
+            "priority": "medium",
+            "raisedBy": "Client (fixture)",
+            "slaBreached": false,
+            "slaDue": "2026-12-10T12:00:00+05:30",
+            "slaPriority": "P3",
+            "status": "open",
+            "title": "Invoice GSTIN mismatch query"
+        },
+        {
+            "assignee": "Demo Ops",
+            "clientId": "fx-vertex-realty",
+            "clientName": "Vertex Realty Group",
+            "id": "fx-tkt-03",
+            "priority": "high",
+            "raisedBy": "Demo Media Buyer",
+            "slaBreached": true,
+            "slaDue": "2026-12-09T14:00:00+05:30",
+            "slaPriority": "P1",
+            "status": "open",
+            "title": "Ad account spend cap reached mid-campaign"
+        },
+        {
+            "assignee": "Demo Photographer",
+            "clientId": "fx-kesar-foods",
+            "clientName": "Kesar Foods & Spices Co.",
+            "id": "fx-tkt-04",
+            "priority": "low",
+            "raisedBy": "Client (fixture)",
+            "slaBreached": false,
+            "slaDue": "2026-12-08T17:00:00+05:30",
+            "slaPriority": "P4",
+            "status": "resolved",
+            "title": "Request: raw shoot files archive link"
+        },
+        {
+            "assignee": "Demo Ops",
+            "clientId": "fx-orchid-interiors",
+            "clientName": "Orchid Interiors",
+            "id": "fx-tkt-05",
+            "priority": "medium",
+            "raisedBy": "Demo Account Manager",
+            "slaBreached": false,
+            "slaDue": "2026-12-11T10:00:00+05:30",
+            "slaPriority": "P3",
+            "status": "in_progress",
+            "title": "Portal invite not received by new contact"
+        }
+    ]
+}
