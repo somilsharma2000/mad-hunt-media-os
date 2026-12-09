@@ -1,6 +1,6 @@
 # ChatGPT Audit Handover — Mad Hunt Media Agency OS
 
-Date: 2026-12-09 (IST). Repo: https://github.com/somilsharma2000/mad-hunt-media-os
+Date: 2026-12-10 (IST). Public repo: https://github.com/somilsharma2000/mad-hunt-media-os
 Live demo preview (SSO-gated, demo data only): https://mad-hunt-media-os.vercel.app
 
 ## What this is
@@ -35,17 +35,14 @@ Quality bar: advanced Dubai/US top-agency standard, calm premium UI
 - Local gates at last run: lint 0/0, caller coverage strict PASS (214 routes, 0 unaccounted),
   axe 0 violations on captures, Prisma validate/generate/migrate-diff PASS,
   web tests 155/155, API Jest passing locally, build PASS.
-- Code pushed to this repo 2026-12-09 (469 of 470 files; see CI note below).
+- Code pushed to this public repo (469 files + CI workflow commit 035dcda).
 - Secret scan: `node scripts/r26-secret-scan.mjs` PASS after scrubbing dev
   passwords out of docker-compose.yml (now env-var required) on 2026-12-09.
 
 ## NOT done / BLOCK (honest)
 - Production BLOCK: no hosted DB/API/Keycloak/worker proof yet.
 - No real login live (preview is SSO-gated demo, role self-selected in demo).
-- CI workflow file `.github/workflows/ci.yml` exists locally but could NOT be
-  pushed: GitHub App lacks workflow permission (403 on tree creation).
-  CI has therefore NOT run on GitHub yet. Add the workflow via web UI or
-  grant workflow permission, then verify CI green.
+- CI workflow `.github/workflows/ci.yml` pushed in commit 035dcda; CI result unverified (not claimed green).
 - No live integrations connected (Meta/Google/Instagram/GA4/Drive/Calendar OAuth,
   Razorpay, WhatsApp). All slots fail-closed / setup-pending.
 - No real client data, real money, or real notifications delivered yet.
@@ -56,7 +53,7 @@ Quality bar: advanced Dubai/US top-agency standard, calm premium UI
   (madhuntmedia.com suspended; live site madhunt.skilluplemon.com).
 
 ## Critical path (next, in order)
-1. Add CI workflow + CI green on GitHub.
+1. Verify CI result on GitHub (file pushed, commit 035dcda).
 2. Hosted Postgres + Keycloak + API + worker (Mumbai VPS/Coolify), migrations + RLS on real DB.
 3. Real Super Admin login, demo/role-picker OFF.
 4. One client end-to-end: onboarding -> task -> submit -> client approval -> ticket.

@@ -2,7 +2,7 @@
 
 - **Scope LOCKED:** internal operating system for ONE social media / digital agency. **NOT SaaS.**
 - **Quality bar:** Advanced, Dubai / US top-agency standard. No feature cuts.
-- **Status:** foundation scaffold, Phase 5 (Real Build) entry. Auth + RBAC + tenant isolation are laid out first; CRM + Projects skeletons exist; no module is built yet. **No real credentials, no real client data, no real APIs, no real money in this repo.**
+- **Status:** built UI/roles + backend code/schema exist; production BLOCK (no hosted DB/API/Keycloak proof, no real login/client workflow live). Public repo for audit. CI file pushed in commit 035dcda; CI result unverified. **No real credentials, no real client data, no real APIs, no real money in this repo.**
 - **Authority:** `~/workspace/research_notes/agency-os/DECISIONS.md` (D-01–D-10). Where this repo and a D-decision disagree, the D-decision governs — flag the conflict, never silently pick a side. The one known conflict is recorded in `ADRs/ADR-011-break-glass-expiry-conflict.md`.
 - **Labels:** **Verified** = confirmed by a live/official source opened directly. **Partial** = one source only, or a mechanism confirmed with the consequence judged. **Unverified** = a design decision / judgement. No invented statistics anywhere.
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | Frontend | Next.js 16.4.6 + React 19 + Tailwind v4 + shadcn/ui | Scaffolded, `next build` passes |
 | Backend | NestJS 11.2.12 (Fastify) + TypeScript, Node 22 | Scaffolded, `nest build` passes |
-| Database | PostgreSQL 18 + Prisma 7.10.1 (NOT 8 RC) | Schema written; `prisma generate` BLOCKED in this sandbox (see below) |
+| Database | PostgreSQL 18 + Prisma 7.10.1 (NOT 8 RC) | 70 models; Prisma validate/generate/migrate-diff PASS locally |
 | Auth | **Keycloak (primary, D-09)** — Better Auth pinned fallback, NOT installed | Realm skeleton + JWKS guard; spike-gated |
 | BI | **Apache Superset (primary, D-08)** — Metabase only with written legal sign-off | Not installed; spike-gated |
 | Jobs | BullMQ 6.7.13 on Valkey | Queues defined; no workers yet |
@@ -57,7 +57,7 @@ pnpm dev              # web :3000, api :3001 (turbo)
 | Razorpay | Webhook verification + idempotency implemented; no keys, no live calls. |
 | Keycloak | Realm skeleton + guard written; spike NOT run (D-09 gate). Revocation list is a documented gap (G-3). |
 | Superset | Not installed; spike NOT run (D-08 gate). |
-| Frontend | Landing page + middleware + demo switcher only. No dashboard, no portal. |
+| Frontend | Dashboard + client portal + role separation built (demo/SSO preview; real login not live). |
 | Tests | Isolation suite: 26/26 pass (pure-logic tests real; DB-backed tests are placeholders until fixtures land — G-1). |
 | Specialist portals (D-12–D-17, 7 Dec 2026) | Models + pure rules + services + controllers + 22 tests. 8 dashboards (7 specialist + AM), per-person powers, preview-as-member, handoff machine. Pure-logic tests real; DB-backed service paths throw via the stub until a real DB lands (G-1). |
 | Assignment / threads / notifications / vault (D-18–D-21, 7 Dec 2026) | Models + pure rules + services + controllers + cron jobs + 23 tests. WhatsApp adapter + e-sign are stubs throwing NOT_CONNECTED / ESIGN_NOT_CONFIGURED — no real message, no real signature. Notification INVOICE_DUE/RENEWAL_DUE to CLIENT recipients does NOT fire yet (client-user resolver owed, G-15). |
@@ -104,8 +104,8 @@ scripts/             CI guards: guard-demo (demo seed off), guard-switcher (no s
 - `pnpm --filter @agency-os/api exec jest --testPathPatterns=isolation` — **26/26 pass**.
 - `tsc --noEmit` (web, api, shared) — clean. `nest build` — `dist/main.js` exists. `next build` — passes (route `/` + middleware).
 - `node scripts/guard-demo.mjs` / `guard-switcher.mjs` — PASS.
-- `pnpm db:generate` / `prisma validate` — **BLOCKED in this sandbox** (Prisma engine download ECONNRESET, 3 attempts + 1 re-attempt 7 Dec 2026 ~19:56 IST, same failure). Schema is UNVALIDATED by Prisma itself — build-start-day gate (G-1).
+- Prisma validate/generate/migrate-diff — PASS locally (later runs). Hosted DB proof still BLOCK.
 - `pnpm add` — **BLOCKED in this sandbox** (chown EPERM on lockfile temp). `@types/jest` / `@jest/globals` not added; test globals declared in `test/jest-globals.d.ts` shim (G-6).
-- Specialist + ops pass (7 Dec 2026 ~20:00 IST): `jest --runInBand` — **71/71 pass** (3 suites: isolation 26 + specialist 22 + assignment-comms 23). `tsc --noEmit` (api) — clean after rebuilding `@agency-os/shared`. Prisma schema now 33 models (was 21); still UNVALIDATED (G-1).
+- Specialist + ops pass (7 Dec 2026 ~20:00 IST): `jest --runInBand` — **71/71 pass** (3 suites: isolation 26 + specialist 22 + assignment-comms 23). `tsc --noEmit` (api) — clean after rebuilding `@agency-os/shared`. Prisma schema now 70 models; validate/generate/migrate-diff PASS locally.
 
 See `FOUNDATION-GAPS.md` for the 5 weakest parts (Guardian + Devil's Advocate STRICT) and `BUILD-START-CHECKLIST.md` for the exact commands that remain.
