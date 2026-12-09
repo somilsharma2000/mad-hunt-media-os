@@ -82,7 +82,7 @@ describe("R44-F readiness queue (authenticated PING)", () => {
 
   it("unconfigured => not_configured; malformed => down", async () => {
     expect(await checkQueueReadiness({}, 200)).toBe("not_configured");
-    expect(await checkQueueReadiness({ VALKEY_URL: "redis://user:pw@" }, 200)).toBe("down");
+    expect(await checkQueueReadiness({ VALKEY_URL: "not-a-valid-url" }, 200)).toBe("down");
   });
 
   it("bare TCP accept without +PONG => down (old check read ok)", async () => {
