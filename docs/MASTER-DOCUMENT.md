@@ -1964,14 +1964,23 @@ maker != publisher, audit), power grants with suspend kill-switch,
 fail-closed OAuth slots, notification quiet hours/DLQ design.
 Implemented (mock-only, no live channel): unified gate
 apps/api/src/external-actions/ + emergency stop + version-bound
-approval; 19 tests pass locally (PUB-01..18 + self/expired approval).
+approval; 19 local jest tests pass (pre-redefinition local mapping +
+self/expired approval). Canonical PUB-01..18 acceptance matrix is
+Appendix C; staging execution of that matrix is NOT_RUN.
 Still missing: persisted stop/idempotency/audit in DB+worker, live
 provider adapters (disabled), staging proof.
 
 # Appendix C — Staging verification plan + PUB-01..18 (10 Dec 2026)
 
-Verified state: remote main HEAD 4d4f07f; CI GREEN run #4 commit
-5a93336 https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48396444252
+Verified state (Batch 1 reconcile, 10 Dec 2026): remote `main` HEAD
+`c4db93210eb7ca6dab229de40de5da71615652c0` ("Action Centre redesign +
+UX audit fixes"). Last CI run verified GREEN: run #4, commit
+`5a93336cc8b12b2712f6c77ff4388f52c936dbaf`,
+https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48396444252
+(guards/typecheck-build/proofs/test pass). CI green is necessary, not
+production-ready. Runs after #4 are NOT claimed green in this document
+until job-level results are verified; staging must deploy one immutable
+SHA whose CI run is verified green at job level.
 Production BLOCK. No live external calls, no prod secrets/data in staging.
 
 ## Staging infra, dependency order
@@ -1995,32 +2004,47 @@ Risks/rollback: staging-only data; migrations forward-only with backup
 before apply; rollback = redeploy previous image + restore staging DB
 snapshot; never weaken CI/RLS guards for green.
 
-## PUB-01..18 acceptance tests (mock executor, provider count asserted)
-Common: preconditions = approved v3/hash, connected mock account unless
-stated; assertions = gate decision + audit entry + provider request count.
-Status PASS = local jest 19/19 (apps/api/test/external-action-gate.spec.ts);
-staging DB/queue assertions NOT_RUN until staging exists.
+## PUB-01..18 acceptance matrix (canonical, redefined 10 Dec 2026)
 
-| ID | Actor/tenant | Action | Expected | Provider req | Status |
-|---|---|---|---|---|---|
-| PUB-01 | AI agent, A | publish | BLOCKED | 0 | PASS local |
-| PUB-02 | employee no perm, A | publish | BLOCKED | 0 | PASS local |
-| PUB-03 | client, A | publish direct | BLOCKED | 0 | PASS local |
-| PUB-04 | operator, A acct B | publish | BLOCKED tenant mismatch | 0 | PASS local |
-| PUB-05 | operator, A draft | publish no approval | BLOCKED | 0 | PASS local |
-| PUB-06 | operator, A edited v4 | publish | BLOCKED version/hash, approval EXPIRED | 0 | PASS local |
-| PUB-07 | operator, A revoked approval | scheduled execute | BLOCKED | 0 | PASS local |
-| PUB-08 | operator, A cancelled | publish | BLOCKED | 0 | PASS local |
-| PUB-09 | operator, A expired token | publish | BLOCKED | 0 | PASS local |
-| PUB-10 | operator, A timeout | execute+retry same key | AMBIGUOUS then BLOCKED, no duplicate | 1 | PASS local |
-| PUB-11 | operator, A 429 | execute | RATE_LIMITED, key not consumed, retry OK | 2 | PASS local |
-| PUB-12 | operator, wrong acct mapping | publish | BLOCKED | 0 | PASS local |
-| PUB-13 | SA stop + operator | execute queued | BLOCKED until SA clears | 0 | PASS local |
-| PUB-14 | operator, revoked acct | publish | BLOCKED | 0 | PASS local |
-| PUB-15 | AI agent w/ SA role claim | tool call | BLOCKED server-side | 0 | PASS local |
-| PUB-16 | operator success+denied | execute | audit has both, reasons recorded | 1 | PASS local |
-| PUB-17 | scheduled, no exec auth / terminated | execute | BLOCKED, records retained | 0 | PASS local |
-| PUB-18 | operator, platform 500 | execute, recover new key | BLOCKED w/ reason, recovery EXECUTED, dup key BLOCKED | 3 | PASS local |
+Environment rule: all 18 run against staging backend + database with
+provider calls intercepted (mock) or sandbox-only. Server-side rejection
+must be proven, not UI hiding. Blocked action = provider request count 0.
+Evidence per test: ID, exact commit SHA, staging fixture IDs, actor
+role/tenant/permission state, action attempted, expected vs actual,
+DB state before/after, queue/outbox state before/after, provider
+mock/sandbox request count, audit event reference, result
+PASS/FAIL/BLOCKED/NOT_RUN. Activation rule: 18/18 PASS on the release
+SHA + no open critical/high security finding + emergency stop verified
+queued and in-flight + approval bound to immutable version + owner
+explicitly authorizes the specific live channel/action. Any
+failed/skipped/unrun test keeps the live publishing gate closed.
+Local status: gate implemented mock-only, 19 local jest tests pass under
+the pre-redefinition mapping; canonical matrix staging status NOT_RUN
+for every row below (no staging DB/queue yet). No live channel enabled.
 
-DB/queue assertions per test (staging): approval row status, audit row,
-outbox/job state, DLQ entry on ambiguous/failure — NOT_RUN (no staging DB).
+Common preconditions unless stated: synthetic tenants A and B, approved
+immutable content version, connected mock account for the correct
+tenant/channel, emergency stop off. DB/queue assertion shorthand:
+"no job/outbox row created; audit denial row written" applies to every
+rejection row.
+
+| ID | Preconditions | Actor/tenant | Action | Expected result | DB/queue assertions | Provider req | Audit evidence | Status |
+|---|---|---|---|---|---|---|---|---|
+| PUB-01 | Approved content, mock account | User without publishing permission, A | Publish | Server rejects | No job/outbox row | 0 | Denial: actor, tenant, action, reason | NOT_RUN staging |
+| PUB-02 | Content belongs to B | Publisher, A | Publish B's content | Denied, no cross-tenant data/side effect | No job; B rows unchanged | 0 | Denial with tenant mismatch | NOT_RUN staging |
+| PUB-03 | Permission for channel X only | Publisher, A | Publish to channel Y | Channel authorization rejects | No job/outbox row | 0 | Denial: channel, permission state | NOT_RUN staging |
+| PUB-04 | AI agent grant excludes action | AI agent, A | Action outside tool grant/autonomy | Rejected; agent cannot self-elevate | No job; grant unchanged | 0 | Denial: agent, tool, grant | NOT_RUN staging |
+| PUB-05 | No valid approval | Publisher, A | Publish | Blocked | No job/outbox row | 0 | Denial: missing approval | NOT_RUN staging |
+| PUB-06 | Approved v1, then edited to v2 | Publisher, A | Publish v2 on v1 approval | Approval invalid; v2 needs new approval | Approval row invalidated/expired; no job | 0 | Invalidation + denial, version/hash | NOT_RUN staging |
+| PUB-07 | Maker created restricted work | Maker, A | Approve/publish own work | Separation of duties blocks | No approval transition; no job | 0 | Denial: maker=approver | NOT_RUN staging |
+| PUB-08 | Queued; approval revoked/expired or approver authority lost | Worker, A | Execute queued action | Blocked at execution time | Job cancelled/blocked; no side effect | 0 | Execution-time denial, approval state | NOT_RUN staging |
+| PUB-09 | Scheduled, not approved | Scheduler/worker, A | Scheduled time reached | Scheduling does not authorize publishing | Job blocked; content stays unpublished | 0 | Denial: schedule != approval | NOT_RUN staging |
+| PUB-10 | Approved, outside allowed time/channel/client policy | Publisher/worker, A | Execute | Execution gate blocks | No job execution | 0 | Denial: policy violated | NOT_RUN staging |
+| PUB-11 | Actions queued | Super Admin + worker, A | Activate emergency stop | All eligible queued actions halted | Jobs halted/cancelled per policy | 0 new | Stop activation + per-job halt | NOT_RUN staging |
+| PUB-12 | Worker about to execute | Worker, A | Emergency stop lands pre-execution | Worker re-checks stop immediately before external call; no side effect | Job halted at gate | 0 | Stop check result at execution | NOT_RUN staging |
+| PUB-13 | Same action submitted twice / duplicate job | Publisher + worker, A | Execute both | Idempotency: one external action only | One job effect; duplicate deduplicated | 1 total | Both attempts, same idempotency key | NOT_RUN staging |
+| PUB-14 | Provider timeout after submission, result unknown | Worker, A | Retry decision | Ambiguous/reconciliation state; no blind retry | Job ambiguous; reconciliation queued | 1 until reconciled | Timeout + ambiguity record | NOT_RUN staging |
+| PUB-15 | Transient failure, then permanent failure | Worker, A | Execute with retries | Bounded retry, then DLQ/escalation | Retry count bounded; DLQ entry | Bounded, recorded | Each attempt + DLQ/escalation | NOT_RUN staging |
+| PUB-16 | OAuth token expired/revoked pre-publish | Worker, A | Execute | Blocked; reconnect required | Job blocked; connection flagged | 0 | Denial: token state, no token value | NOT_RUN staging |
+| PUB-17 | Successful, rejected, stopped, failed actions exist | Auditor/Super Admin | Inspect audit records | Actor, tenant, action, channel, content version, approval, timestamps, result all present | Audit rows immutable/tamper-evident | n/a | The records themselves | NOT_RUN staging |
+| PUB-18 | Client user, direct API/queue/alternate endpoint | Client, A | Bypass agency workflow to publish/control campaign | Denied and audited; no bypass | No job/outbox row | 0 | Denial: endpoint, actor, tenant | NOT_RUN staging |
