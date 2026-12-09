@@ -1,0 +1,2633 @@
+// Agency OS — Prisma schema (PostgreSQL 18 + Prisma 7, NOT 8 RC — D-10)
+// TENANT ISOLATION RULE (F-06): every row that belongs to a client carries
+// tenant_id (= the client/tenant id). There is no query path that reads
+// client-owned data without a tenant filter. Row-Level Security (RLS) is the
+// SECOND line of defence behind app-level guards — see DATABASE.md §3.
+// The app connects as the app role; RLS is enforced with a per-request
+// SET LOCAL app.tenant_id. Never connect the app as a Postgres superuser.
+//
+// Demo seed: prisma/seed-demo.ts. Seed data is labelled DEMO and lives behind
+// DEMO_SEED_ENABLED. CI fails any real build with the flag on (guard-demo.mjs).
+//
+// COMPOSITE TENANT FKs (R32-C, closes R31-D HIGH): every `*Tenant` relation
+// below (fields: [tenantId, <parent>Id], references: [tenantId, id],
+// map: "<Child>_tenant_<parent>_fkey") encodes the hand-written composite
+// FK from the run15/run16/run18 migrations IN the schema, alongside the
+// original single-column relation (kept: it binds when tenantId is NULL,
+// where a composite FK cannot). Before R32-C these 24 constraints existed
+// only in migrations, so `migrate diff` proposed DROPPING all 24 — applying
+// it would have silently deleted the tenant-consistency layer. Now
+// migrate-diff (migrations -> schema, PGlite shadow) is EMPTY. Do not
+// delete a *Tenant relation or rename its map: without it the drop returns.
+// App code must keep using the plain relation/scalars; *Tenant relations
+// exist for constraint encoding, not for queries. Note Prisma renders
+// onDelete: SetNull without the migrations' SET NULL (<column>) list; the
+// schema engine treats them as the same action (empty diff proven), but a
+// future from-empty generation would emit plain SET NULL — hand-fix that
+// to SET NULL (<column>) in any new migration, never null tenantId.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  // Prisma 7: connection URLs live in ../prisma.config.ts (Migrate) and in
+  // the PrismaClient constructor via a driver adapter (runtime). Putting
+  // url/directUrl here is a hard P1012 validation error in Prisma 7.
+}
+
+// ---------------------------------------------------------------------------
+// Identity (Keycloak is the source of truth for credentials — D-09).
+// This table mirrors Keycloak users into the OS so RBAC + tenant scope can be
+// enforced in SQL. It stores NO passwords, NO tokens.
+// ---------------------------------------------------------------------------
+model User {
+  id                    String             @id @default(uuid())
+  keycloakId            String             @unique
+  email                 String             @unique
+  displayName           String
+  role                  Role
+  // The tenant this user belongs to. NULL only for SUPER_ADMIN / ADMIN /
+  // AUDITOR (agency-wide roles). A CLIENT user ALWAYS has a tenantId.
+  tenantId              String?
+  tenant                Tenant?            @relation(fields: [tenantId], references: [id])
+  contactType           ClientContactType?
+  isActive              Boolean            @default(true)
+  // Specialist craft (D-12). NULL unless role is TEAM and the member is a
+  // specialist. Set ONLY by Super Admin via MemberService.assignSpecialist.
+  specialistType        SpecialistType?
+  // Run15 canonical: agency scope (single-agency OS; nullable until backfill).
+  agencyId              String?
+  agency                Agency?            @relation(fields: [agencyId], references: [id])
+  invitedAt             DateTime?
+  lastLoginAt           DateTime?
+  suspendedAt           DateTime?
+  offboardedAt          DateTime?
+  // Optimistic concurrency: every update must match + increment version.
+  version               Int                @default(1)
+  // Offboarding: deactivatedAt set + isActive=false + sessionsRevokedBefore
+  // watermark (tokens issued at/before it are dead — guard enforces).
+  deactivatedAt         DateTime?
+  sessionsRevokedBefore DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  assignedTasks             TaskAssignee[]
+  auditLogEntries           AuditLog[]               @relation("AuditActor")
+  breakGlassGrants          BreakGlassGrant[]        @relation("BreakGlassHolder")
+  breakGlassApprovals       BreakGlassGrant[]        @relation("BreakGlassApprover")
+  // Per-person power grants (D-13): powers this member HOLDS.
+  powerGrants               PowerGrant[]             @relation("PowerHolder")
+  // Powers this member GRANTED (as Super Admin) — the grantor trail.
+  grantedPowers             PowerGrant[]             @relation("PowerGranter")
+  revokedPowers             PowerGrant[]             @relation("PowerRevoker")
+  previewSessionsAsTarget   PreviewSession[]         @relation("PreviewTarget")
+  previewSessionsAsAdmin    PreviewSession[]         @relation("PreviewAdmin")
+  handoffsOwned             Handoff[]                @relation("HandoffOwner")
+  handoffsReviewing         Handoff[]                @relation("HandoffReviewer")
+  handoffsDecided           Handoff[]                @relation("HandoffDecider")
+  // Founder elaboration: assignments, threads, notifications, vault.
+  clientAssignments         ClientAssignment[]       @relation("ClientAssignee")
+  assignmentsGranted        ClientAssignment[]       @relation("AssignmentGranter")
+  assignmentEventsActed     AssignmentEvent[]        @relation("AssignmentActor")
+  assignmentEventsFrom      AssignmentEvent[]        @relation("AssignmentFrom")
+  assignmentEventsTo        AssignmentEvent[]        @relation("AssignmentTo")
+  threadsCreated            Thread[]                 @relation("ThreadCreator")
+  threadParticipations      ThreadParticipant[]
+  threadMessages            ThreadMessage[]
+  notifications             Notification[]
+  notificationPreferences   NotificationPreference[]
+  vaultDocumentsCreated     VaultDocument[]          @relation("VaultDocCreator")
+  vaultVersionsUploaded     VaultVersion[]
+  vaultAccesses             VaultAccess[]
+  vaultAccessesGranted      VaultAccess[]            @relation("VaultAccessGranter")
+  revokedSessions           RevokedSession[]
+  dunningApprovals          DunningEvent[]           @relation("DunningApprover")
+  approvalsDecided          Approval[]               @relation("ApprovalDecider")
+  handoffsSubmitted         Handoff[]                @relation("HandoffSubmitter")
+  assignmentsUnassigned     ClientAssignment[]       @relation("AssignmentUnassigner")
+  vaultAccessesRevoked      VaultAccess[]            @relation("VaultAccessRevoker")
+  leadsOwned                Lead[]                   @relation("LeadOwner")
+  projectsOwned             Project[]                @relation("ProjectOwner")
+  tasksCreated              Task[]                   @relation("TaskCreator")
+  tasksAccountable          Task[]                   @relation("TaskAccountableOwner")
+  approvalsRequested        Approval[]               @relation("ApprovalRequester")
+  approvalsAssigned         Approval[]               @relation("ApprovalAssignee")
+  approvalVersionsSubmitted ApprovalVersion[]        @relation("ApprovalVersionSubmitter")
+  approvalVersionsDecided   ApprovalVersion[]        @relation("ApprovalVersionDecider")
+  ticketsAssigned           Ticket[]                 @relation("TicketAssignee")
+  ticketsCreated            Ticket[]                 @relation("TicketCreator")
+  ticketMessages            TicketMessage[]
+  reportsCreated            Report[]                 @relation("ReportCreator")
+  reportsApproved           Report[]                 @relation("ReportApprover")
+  reportsPublished          Report[]                 @relation("ReportPublisher")
+  reportVerdicts            Report[]                 @relation("ReportVerdictBy")
+  connectionsConnected      Connection[]             @relation("ConnectionConnector")
+  oauthPendingAuthorizations OAuthPendingAuthorization[] @relation("OAuthPendingActor")
+  settingsUpdated           Setting[]                @relation("SettingUpdater")
+  settingsOwned             Setting[]                @relation("SettingOwner")
+  capacityProfile           CapacityProfile?
+  leavePeriods              LeavePeriod[]
+  costEntriesCreated        CostEntry[]              @relation("CostEntryCreator")
+  clientContact             ClientContact?
+  f120ItemsOwned            F120Item[]               @relation("F120Owner")
+  specialistTypeRows        MemberSpecialistType[]   @relation("MemberCraftMember")
+  specialistTypesAssigned   MemberSpecialistType[]   @relation("MemberCraftAssigner")
+  keywordSetsOwned          KeywordSet[]             @relation("KeywordSetOwner")
+  adCampaignsOwned          AdCampaign[]             @relation("AdCampaignOwner")
+  calendarItemsOwned        ContentCalendarItem[]    @relation("CalendarItemOwner")
+  shootsOwned               Shoot[]                  @relation("ShootOwner")
+  websitePageTasksOwned     WebsitePageTask[]        @relation("WebsitePageTaskOwner")
+  podcastEpisodesOwned      PodcastEpisode[]         @relation("PodcastEpisodeOwner")
+  whatsappSlotsOwned        WhatsAppTemplateSlot[]   @relation("WhatsAppSlotOwner")
+  competitorObservations    CompetitorObservation[]  @relation("CompetitorObserver")
+  claimsMade                Claim[]                  @relation("ClaimMaker")
+  claimsSecondReviewed      Claim[]                  @relation("ClaimSecondReviewer")
+  clientContactUserTenantRefs ClientContact[]        @relation("ClientContactTenantUser")
+
+  // R37-B: parent key for ClientContact composite tenant FK.
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([role])
+  @@index([tenantId, role])
+  @@index([isActive])
+}
+
+// Revoked Keycloak sessions (sid/jti). Guard checks every request and fails
+// closed if this store cannot answer. Rows are written by backchannel
+// logout / admin events / offboarding; expiresAt = token expiry for pruning.
+model RevokedSession {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionId String
+  reason    String?
+  revokedAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  @@unique([userId, sessionId])
+  @@index([sessionId])
+  @@index([expiresAt])
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  ACCOUNT_MANAGER
+  TEAM
+  CLIENT
+  VENDOR
+  AUDITOR
+}
+
+/**
+ * Specialist craft (D-12). A specialist is a TEAM member with a
+ * SpecialistType — NOT a new Role. NULL for non-specialists (Admins,
+ * AMs, Clients, Vendors). A member holds AT MOST ONE specialist type at
+ * a time; a second craft needs a second member record or a type change
+ * (audited), never a silent second type — one person, one dashboard.
+ */
+enum SpecialistType {
+  SEO
+  DESIGNER
+  SHOOT
+  CONTENT
+  ADS
+  WEBSITE
+  BRANDING
+  SUPPORT
+  // R26-B (B-06): Finance/Ops craft, previously API-model-only.
+  FINANCE_OPS
+}
+
+/**
+ * Power modules (D-13). Specialist modules map 1:1 to SpecialistType;
+ * shared modules are cross-cutting. FINANCE is view-only by construction.
+ */
+enum PowerModule {
+  SEO
+  DESIGN
+  SHOOT
+  CONTENT
+  ADS
+  WEBSITE
+  BRANDING
+  CRM
+  PROJECTS
+  FINANCE
+  APPROVALS
+  REPORTS
+  TICKETS
+}
+
+enum PowerAction {
+  VIEW
+  CREATE
+  EDIT
+  APPROVE
+  PUBLISH
+  FINANCE_VIEW
+}
+
+/**
+ * Handoff stages (D-16). DRAFT → IN_REVIEW → APPROVED →
+ * DELIVERED_TO_CLIENT, with CHANGES_REQUESTED looping to IN_REVIEW.
+ */
+enum HandoffStage {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  DELIVERED_TO_CLIENT
+}
+
+enum ClientContactType {
+  OWNER
+  APPROVER
+  BILLING
+  STAFF
+  VIEWER
+}
+
+// ---------------------------------------------------------------------------
+// Tenant = one client company. ONE Company record may hold TWO business units
+// (PIPELINES-WORKFLOWS §3.1), each with its own niche/pipeline/KPI set.
+// Reports are per business unit, never blended.
+// ---------------------------------------------------------------------------
+model Tenant {
+  id                 String                 @id @default(uuid())
+  legalName          String
+  brandName          String
+  gstin              String?                @unique
+  placeOfSupply      String?
+  // One stated timezone per client for ALL date logic (F-143, D-06).
+  timezone           String                 @default("Asia/Kolkata")
+  currency           String                 @default("INR")
+  version            Int                    @default(1)
+  archivedAt         DateTime?
+  // Run15 canonical client lifecycle + roster evidence. Default is
+  // SETUP_PENDING: a roster name is never silently an operating client.
+  // Backfill ACTIVE only for verified operating clients.
+  agencyId           String?
+  agency             Agency?                @relation(fields: [agencyId], references: [id])
+  status             ClientStatus           @default(SETUP_PENDING)
+  relationshipKind   ClientRelationshipKind @default(UNKNOWN)
+  evidenceKind       ClientEvidenceKind     @default(NONE)
+  evidenceNote       String?
+  evidenceSource     String?
+  evidenceVerifiedAt DateTime?
+  // R38-B (C-11): queryable churn taxonomy (was audit/outbox only).
+  // Set only by the CHURNED transition gate; DB CHECK in the r38b
+  // migration: reason/note present only when status=CHURNED, OTHER
+  // requires a substantive note. Legacy CHURNED rows may stay NULL
+  // (unknown, never invented) until backfilled from audit detail.
+  churnReason        ChurnReason?
+  churnNote          String?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  users             User[]
+  businessUnits     BusinessUnit[]
+  leads             Lead[]
+  projects          Project[]
+  tasks             Task[]
+  invoices          Invoice[]
+  approvals         Approval[]
+  files             File[]
+  tickets           Ticket[]
+  connections       Connection[]
+  oauthPendingAuthorizations OAuthPendingAuthorization[]
+  reports           Report[]
+  healthSnapshots   HealthSnapshot[]
+  dunningEvents     DunningEvent[]
+  contracts         Contract[]
+  powerGrants       PowerGrant[]
+  clientAssignments ClientAssignment[]
+  assignmentEvents  AssignmentEvent[]
+  threads           Thread[]
+  notifications     Notification[]
+  vaultDocuments    VaultDocument[]
+  syncRuns          SyncRun[]
+  proposals         Proposal[]
+  retainers         Retainer[]
+  costEntries       CostEntry[]
+  creditNotes       CreditNote[]
+  taxProfiles       TaxProfile[]
+  clientContacts    ClientContact[]
+  payments          Payment[]
+  paymentRefunds    PaymentRefund[]
+  ticketMessages    TicketMessage[]
+  slaEvents         SlaEvent[]
+  reportSections    ReportSection[]
+  reportSectionFigures ReportSectionFigure[]
+  metricSnapshots   MetricSnapshot[]
+  approvalVersions  ApprovalVersion[]
+  outboxEvents      OutboxEvent[]
+  webhookEvents     WebhookEvent[]
+  f120Items         F120Item[]
+  keywordSets       KeywordSet[]
+  adCampaigns       AdCampaign[]
+  calendarItems     ContentCalendarItem[]
+  shoots            Shoot[]
+  websitePageTasks  WebsitePageTask[]
+  podcastEpisodes   PodcastEpisode[]
+  whatsappSlots     WhatsAppTemplateSlot[]
+  competitors       Competitor[]
+  competitorObs     CompetitorObservation[]
+  claims            Claim[]
+  reconciliationRuns ReconciliationRun[]
+  encryptedTokens   EncryptedToken[]
+  auditLogs         AuditLog[]
+
+  @@index([brandName])
+  @@index([status, churnReason])
+}
+
+model BusinessUnit {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  niche         Niche
+  subType       String?
+  // Headline KPI locked at kickoff; changing it needs a logged reason (D-02).
+  headlineKpi   String
+  // Pipelines are labelled "Recommendation — unvalidated template" until
+  // real-operator interviews validate them (F-175).
+  pipelineLabel String   @default("Recommendation — unvalidated template")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  projects Project[]
+  reports  Report[]
+  projectBusinessUnitTenantRefs Project[] @relation("ProjectTenantBusinessUnit")
+  reportBusinessUnitTenantRefs Report[] @relation("ReportTenantBusinessUnit")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+}
+
+enum Niche {
+  RESTAURANT_CAFE
+  GYM_FITNESS
+  REAL_ESTATE
+  ECOMMERCE
+  CLINIC_HEALTHCARE
+  COACHING_EDUCATION
+  LOCAL_SERVICE
+  OTHER
+}
+
+// ---------------------------------------------------------------------------
+// CRM / Leads (module 1). Lead -> Discovery -> Proposal -> Signed contract
+// -> auto-creates client + portal + retainer invoice schedule.
+// ---------------------------------------------------------------------------
+model Lead {
+  id                  String     @id @default(uuid())
+  tenantId            String? // NULL until the lead becomes a client (pre-tenant).
+  tenant              Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  source              String // form / WhatsApp / referral
+  contactName         String
+  contactEmail        String?
+  contactPhone        String?
+  niche               Niche
+  stage               LeadStage  @default(LEAD)
+  version             Int        @default(1)
+  notes               String?
+  ownerId             String?
+  owner               User?      @relation("LeadOwner", fields: [ownerId], references: [id])
+  nextFollowUpAt      DateTime?
+  lostReason          String?
+  // Money: SA-only projection; nullable, never invented for roster names.
+  estimatedValuePaise Int?
+  proposals           Proposal[]
+  proposalLeadTenantRefs Proposal[] @relation("ProposalTenantLead")
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  // R37-B: parent key for Proposal composite tenant FK.
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([stage])
+  @@index([tenantId, stage])
+}
+
+enum LeadStage {
+  LEAD
+  DISCOVERY
+  PROPOSAL
+  SIGNED_CONTRACT
+  ONBOARDING
+  KICKOFF
+  MONTHLY_WORK
+  REPORT
+  RENEW
+  LOST
+}
+
+// ---------------------------------------------------------------------------
+// Projects / Tasks (module 2). Client sees milestone % only, never the
+// internal task list. Vendor tasks carry a SEPARATE vendor-safe brief.
+// ---------------------------------------------------------------------------
+model Project {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessUnitId String?
+  businessUnit   BusinessUnit? @relation(fields: [businessUnitId], references: [id])
+  businessUnitTenant BusinessUnit? @relation("ProjectTenantBusinessUnit", fields: [tenantId, businessUnitId], references: [tenantId, id], onDelete: SetNull, map: "Project_tenant_businessUnit_fkey")
+  name           String
+  status         ProjectStatus @default(ACTIVE)
+  // Milestone % shown to the client; internal task list is never shown.
+  milestonePct   Int           @default(0)
+  ownerId        String?
+  owner          User?         @relation("ProjectOwner", fields: [ownerId], references: [id])
+  proposalId     String?
+  proposal       Proposal?     @relation(fields: [proposalId], references: [id])
+  proposalTenant Proposal? @relation("ProjectTenantProposal", fields: [tenantId, proposalId], references: [tenantId, id], onDelete: SetNull, map: "Project_tenant_proposal_fkey")
+  services       String[]      @default([])
+  startDate      DateTime?
+  endDate        DateTime?
+  costEntries    CostEntry[]
+  version        Int           @default(1)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tasks Task[]
+  costEntryProjectTenantRefs CostEntry[] @relation("CostEntryTenantProject")
+  taskProjectTenantRefs Task[] @relation("TaskTenantProject")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum ProjectStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+model Task {
+  id                 String       @id @default(uuid())
+  tenantId           String
+  tenant             Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projectId          String
+  project            Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectTenant Project @relation("TaskTenantProject", fields: [tenantId, projectId], references: [tenantId, id], onDelete: Cascade, map: "Task_tenant_project_fkey")
+  title              String
+  // TWO-BRIEF RULE (F-172): Vendor renders ONLY briefVendor. Required at
+  // assignment time for vendor tasks. Never render briefInternal to Vendor.
+  briefInternal      String
+  briefVendor        String?
+  status             TaskStatus   @default(TODO)
+  // Specialist module owning the task (D-17). NULL = visible in NO
+  // specialist dashboard (project view only). Set at task creation.
+  module             PowerModule?
+  // Priority (founder elaboration): the deadline (dueDate) says WHEN, the
+  // priority says how urgently. Default MEDIUM; URGENT is for client-visible
+  // deadlines at risk, never routine work.
+  priority           TaskPriority @default(MEDIUM)
+  dueDate            DateTime?
+  outOfScope         Boolean      @default(false)
+  createdById        String?
+  createdBy          User?        @relation("TaskCreator", fields: [createdById], references: [id])
+  // One accountable owner (domain rule); TaskAssignee may hold contributors.
+  accountableOwnerId String?
+  accountableOwner   User?        @relation("TaskAccountableOwner", fields: [accountableOwnerId], references: [id])
+  estimateHours      Float?
+  blockedReason      String?
+  completedAt        DateTime?
+  version            Int          @default(1)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  assignees        TaskAssignee[]
+  files            File[]
+  handoffs         Handoff[]
+  assignmentEvents AssignmentEvent[]
+  fileTaskTenantRefs File[] @relation("FileTenantTask")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([projectId])
+  @@index([tenantId, status])
+  @@index([tenantId, module, status])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  BLOCKED
+  DONE
+  CANCELLED
+}
+
+model TaskAssignee {
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id])
+  assignedAt DateTime @default(now())
+
+  @@id([taskId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Finance (module 5). GST is computed IN THE APP (TECH-STACK §9).
+// Money truth is the Razorpay WEBHOOK, never the browser callback (F-57).
+// Every invoice total MUST satisfy: total = base + tax (seed asserts this).
+// ---------------------------------------------------------------------------
+model Invoice {
+  id                    String        @id @default(uuid())
+  tenantId              String
+  tenant                Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // Demo invoices use DEMO-INV-... prefix (FIX-7). Real invoices: allocated
+  // ONLY from InvoiceSequence inside the creation transaction (Run18,
+  // F-362) — caller-supplied numbers are never persisted. Gap-free per
+  // (agencyKey, series, financialYear); a rolled-back creation consumes
+  // no number. Voided numbers are kept, never reused.
+  number                String        @unique
+  series                String?
+  financialYear         String?
+  sequenceValue         Int?
+  baseAmountPaise       Int
+  cgstPaise             Int           @default(0)
+  sgstPaise             Int           @default(0)
+  igstPaise             Int           @default(0)
+  totalPaise            Int
+  status                InvoiceStatus @default(UNPAID)
+  dueDate               DateTime
+  // Razorpay payment id, set ONLY from a verified webhook (F-57).
+  razorpayPaymentId     String?
+  // Idempotency key for the webhook handler (F-57): a replayed webhook with
+  // the same key is a no-op, never a double payment.
+  webhookIdempotencyKey String?       @unique
+  // Creation idempotency: a retried create with the same key is a no-op.
+  idempotencyKey        String?       @unique
+  version               Int           @default(1)
+  paidAt                DateTime?
+  currency              String        @default("INR")
+  lineItems             Json?
+  sacCode               String?
+  placeOfSupply         String?
+  issuedAt              DateTime?
+  sentAt                DateTime?
+  irn                   String?
+  retainerId            String?
+  retainer              Retainer?     @relation(fields: [retainerId], references: [id])
+  retainerTenant Retainer? @relation("InvoiceTenantRetainer", fields: [tenantId, retainerId], references: [tenantId, id], onDelete: SetNull, map: "Invoice_tenant_retainer_fkey")
+  payments              Payment[]
+  paymentRefunds        PaymentRefund[]
+  creditNotes           CreditNote[]
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  dunningEvents DunningEvent[]
+  creditNoteInvoiceTenantRefs CreditNote[] @relation("CreditNoteTenantInvoice")
+  dunningEventInvoiceTenantRefs DunningEvent[] @relation("DunningEventTenantInvoice")
+  paymentInvoiceTenantRefs Payment[] @relation("PaymentTenantInvoice")
+  paymentRefundInvoiceTenantRefs PaymentRefund[] @relation("PaymentRefundTenantInvoice")
+
+  @@unique([tenantId, id])
+  @@unique([series, financialYear, sequenceValue])
+  @@index([tenantId])
+  @@index([status])
+  @@index([tenantId, status, dueDate])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  SENT
+  PARTIALLY_PAID
+  UNPAID
+  PAID
+  OVERDUE
+  DISPUTED
+  VOID
+}
+
+model DunningEvent {
+  id           String   @id @default(uuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId    String
+  invoice      Invoice  @relation(fields: [invoiceId], references: [id])
+  invoiceTenant Invoice @relation("DunningEventTenantInvoice", fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, map: "DunningEvent_tenant_invoice_fkey")
+  day          Int // 0 / 3 / 7 / 14 / 30 (D-03d)
+  action       String
+  // Day-14 pause is human-approved only (F-176); record who approved it.
+  approvedById String?
+  approvedBy   User?    @relation("DunningApprover", fields: [approvedById], references: [id])
+  sentAt       DateTime @default(now())
+
+  @@unique([invoiceId, day])
+  @@index([tenantId])
+  @@index([invoiceId])
+}
+
+model Contract {
+  id              String          @id @default(uuid())
+  tenantId        String
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // A renewal date is NEVER shown without a linked contract document (FIX-7).
+  documentUrl     String?
+  startDate       DateTime
+  endDate         DateTime
+  signed          Boolean         @default(false)
+  // Canonical agreement state; `signed` is legacy-derived (status=SIGNED+).
+  status          AgreementStatus @default(DRAFT)
+  vaultDocumentId String?
+  vaultDocument   VaultDocument?  @relation(fields: [vaultDocumentId], references: [id])
+  vaultDocumentTenant VaultDocument? @relation("ContractTenantVaultDocument", fields: [tenantId, vaultDocumentId], references: [tenantId, id], onDelete: SetNull, map: "Contract_tenant_vault_fkey")
+  renewalDueAt    DateTime?
+  retainers       Retainer[]
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  retainerContractTenantRefs Retainer[] @relation("RetainerTenantContract")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Approvals / Files (module 6). Approval binds to file VERSION/ID, not name
+// (F-45): a file replaced under the same name is a visible change event.
+// ---------------------------------------------------------------------------
+model File {
+  id                   String            @id @default(uuid())
+  tenantId             String
+  tenant               Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  taskId               String?
+  task                 Task?             @relation(fields: [taskId], references: [id])
+  taskTenant Task? @relation("FileTenantTask", fields: [tenantId, taskId], references: [tenantId, id], onDelete: SetNull, map: "File_tenant_task_fkey")
+  // S3 object key. Files never pass through the app server (presigned URLs).
+  s3Key                String
+  // File names are rewritten to a task-scoped name before Vendor sees them.
+  displayName          String
+  version              Int               @default(1)
+  // Explicit opt-in per file for Vendor visibility; default NOT shared (F-172).
+  sharedWithVendor     Boolean           @default(false)
+  // Admin must tick "content checked — no client-identifying material" (F-172).
+  vendorContentChecked Boolean           @default(false)
+  // Per-client Shared Drive id (D-07) where the file is mirrored, if any.
+  driveId              String?
+  sha256               String?
+  sizeBytes            Int?
+  mimeType             String?
+  approvalVersions     ApprovalVersion[]
+  rowVersion           Int               @default(1)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  approvals Approval[]
+  approvalFileTenantRefs Approval[] @relation("ApprovalTenantFile")
+  approvalVersionFileTenantRefs ApprovalVersion[] @relation("ApprovalVersionTenantFile")
+
+  @@unique([tenantId, s3Key, version])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([taskId])
+}
+
+model Approval {
+  id                 String            @id @default(uuid())
+  tenantId           String
+  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fileId             String
+  file               File              @relation(fields: [fileId], references: [id])
+  fileTenant File @relation("ApprovalTenantFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: Restrict, map: "Approval_tenant_file_fkey")
+  // Bound to the file version at approval time — not the name (F-45).
+  fileVersion        Int
+  status             ApprovalStatus    @default(PENDING)
+  comment            String?
+  decidedById        String?
+  decidedBy          User?             @relation("ApprovalDecider", fields: [decidedById], references: [id])
+  decidedAt          DateTime?
+  requestedById      String?
+  requestedBy        User?             @relation("ApprovalRequester", fields: [requestedById], references: [id])
+  assignedApproverId String?
+  assignedApprover   User?             @relation("ApprovalAssignee", fields: [assignedApproverId], references: [id])
+  dueAt              DateTime?
+  subjectType        String?
+  subjectId          String?
+  title              String?
+  versions           ApprovalVersion[]
+  version            Int               @default(1)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  // A handoff's single approval gate (D-16) binds to THIS approval row.
+  handoff Handoff?
+  approvalVersionApprovalTenantRefs ApprovalVersion[] @relation("ApprovalVersionTenantApproval")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([fileId])
+  @@index([tenantId, status])
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  REJECTED
+  SUPERSEDED
+  EXPIRED
+  CANCELLED
+}
+
+// ---------------------------------------------------------------------------
+// Chat / Tickets (module 7). SLA clock starts at creation, never resets on
+// reassignment, pauses only while waiting on the client AND the client has
+// been notified (D-06). No manual SLA reset — ever.
+// ---------------------------------------------------------------------------
+model Ticket {
+  id                 String          @id @default(uuid())
+  tenantId           String
+  tenant             Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title              String
+  priority           TicketPriority  @default(P3)
+  status             TicketStatus    @default(OPEN)
+  slaDueAt           DateTime
+  slaBreached        Boolean         @default(false)
+  // SLA pause: set ONLY when waiting on the client AND client notified (D-06).
+  slaPausedAt        DateTime?
+  slaPauseReason     String?
+  assigneeId         String?
+  assignee           User?           @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  createdById        String?
+  createdBy          User?           @relation("TicketCreator", fields: [createdById], references: [id])
+  category           String?
+  firstResponseDueAt DateTime?
+  firstResponseAt    DateTime?
+  resolvedAt         DateTime?
+  messages           TicketMessage[]
+  slaEvents          SlaEvent[]
+  version            Int             @default(1)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+  slaEventTicketTenantRefs SlaEvent[] @relation("SlaEventTenantTicket")
+  ticketMessageTicketTenantRefs TicketMessage[] @relation("TicketMessageTenantTicket")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([status])
+  @@index([tenantId, status, slaDueAt])
+}
+
+enum TicketPriority {
+  P1
+  P2
+  P3
+  P4
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CLIENT
+  RESOLVED
+  CLOSED
+}
+
+// ---------------------------------------------------------------------------
+// Integrations (ONE section, Super Admin only — D-01/D-07, F-INT-*).
+// Tokens are stored ENCRYPTED (AES-256-GCM); never logged; refreshed
+// proactively, never on the request path. One renewal job per surface (F-INT-09).
+// ---------------------------------------------------------------------------
+model Connection {
+  id                String           @id @default(uuid())
+  tenantId          String? // NULL = agency-level connection (e.g. Razorpay).
+  tenant            Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type              ConnectionType
+  // One mapping row per (platform, client). The mapping table is the isolation
+  // argument: a wrong mapping is a cross-client leak (F-INT-*, INTEGRATIONS §4.5).
+  externalAccountId String?
+  state             ConnectionState  @default(NOT_CONNECTED)
+  lastSyncAt        DateTime?
+  // Token expiry countdown; alerts at 14/7/3 days (D-03e). "Never expires"
+  // for system-user tokens; "Manual re-auth required" for LinkedIn 60-day.
+  tokenExpiresAt    DateTime?
+  tokenExpiryNote   String?
+  label             String?
+  scopes            String[]         @default([])
+  // R33-D provider verification proof (OAuth callback only): set in the
+  // same tx as the encrypted token + CONNECTED transition, only after
+  // verifyAccount returns verifiedExternalAccountId === externalAccountId.
+  // Cleared on revoke. NULL = never provider-verified (no fake connected).
+  providerVerifiedAt DateTime?
+  verifiedExternalAccountId String?
+  grantedScopes     String[]         @default([])
+  connectedById     String?
+  connectedBy       User?            @relation("ConnectionConnector", fields: [connectedById], references: [id])
+  lastError         String?
+  quotaUsedPct      Int?
+  metricSnapshots   MetricSnapshot[]
+  webhookEvents     WebhookEvent[]
+  f120Items         F120Item[]
+  version           Int              @default(1)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  // Encrypted token material lives in a SEPARATE table with restricted access.
+  token    EncryptedToken?
+  syncRuns SyncRun[]
+  f120ItemConnectionTenantRefs F120Item[] @relation("F120ItemTenantConnection")
+  metricSnapshotConnectionTenantRefs MetricSnapshot[] @relation("MetricSnapshotTenantConnection")
+  syncRunConnectionTenantRefs SyncRun[] @relation("SyncRunTenantConnection")
+  webhookEventConnectionTenantRefs WebhookEvent[] @relation("WebhookEventTenantConnection")
+  oauthPendingAuthorizations OAuthPendingAuthorization[]
+  oauthPendingAuthorizationConnectionTenantRefs OAuthPendingAuthorization[] @relation("OAuthPendingAuthorizationTenantConnection")
+  encryptedTokenConnectionTenantRefs EncryptedToken[] @relation("EncryptedTokenTenantConnection")
+
+  // R34-E: NULL tenant/external duplicates stopped by partial unique
+  // indexes in migration 20261209070000 (Prisma cannot express them).
+  @@unique([tenantId, type, externalAccountId])
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([type])
+}
+
+enum ConnectionType {
+  META
+  GOOGLE_ADS
+  GA4
+  YOUTUBE
+  LINKEDIN
+  WHATSAPP
+  RAZORPAY
+  EMAIL
+  DRIVE
+  CALENDAR
+  CRM_FORMS
+  // R26-B (R25F-01, B-16): revenue/lead-truth + local/organic surfaces.
+  // Enum + NOT_CONNECTED adapter stubs only — no OAuth/sync yet.
+  GOOGLE_BUSINESS_PROFILE
+  SEARCH_CONSOLE
+  INSTAGRAM
+  WEBSITE
+  STORE_ORDERS
+  CRM_ADMISSIONS
+}
+
+enum ConnectionState {
+  CONNECTED
+  EXPIRING_SOON
+  STALE
+  PENDING_APPROVAL
+  DEGRADED
+  DISCONNECTED
+  NOT_CONNECTED
+}
+
+model EncryptedToken {
+  id           String     @id @default(uuid())
+  connectionId String     @unique
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  // AES-256-GCM ciphertext + nonce. Key lives in the vault (Coolify secret),
+  // NEVER in Git, NEVER in this table.
+  ciphertext   Bytes
+  nonce        Bytes
+  // R33-D rotation marker: envelope version byte inside ciphertext is
+  // authoritative for decryption; this column mirrors it (1 today) so
+  // rotation sweeps can find stale rows without decrypting. Writers
+  // must set it from the envelope they wrote; default 1 = current.
+  keyVersion   Int        @default(1)
+  // Denormalised tenant scope for RLS (NULL = agency-level connection).
+  // R37-B composite FK: a non-NULL tenantId must equal the connection's
+  // tenant (SyncRun pattern). Residual: tenantId NULL + tenant-owned
+  // connection cannot bind a composite FK — app AAD binding still
+  // fails decrypt on mismatch; exact-equality needs a trigger (plan).
+  connectionTenant Connection? @relation("EncryptedTokenTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: Cascade, map: "EncryptedToken_tenant_connection_fkey")
+  tenantId     String?
+  tenant       Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade, map: "EncryptedToken_tenantId_fkey")
+  expiresAt    DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+// R33-D durable OAuth pending authorization (R32-B schema need).
+// One row per started authorization redirect: state stored ONLY as
+// SHA-256 hash (unique), 10-min expiry, single-use consume (atomic
+// UPDATE ... WHERE consumedAt IS NULL RETURNING in the Prisma store).
+// Bound to connection + tenant (composite FK; tenantId NULL only for
+// agency-level slots, where the plain connection FK binds) + provider
+// + type + the SA actor who started it. PKCE verifier is encrypted at
+// rest (AES-256-GCM, AAD oauth-pending:connection:tenant), never plain.
+// RLS SUPER_ADMIN-only like Connection (migration). Rows are ephemeral:
+// swept after expiry; consumed rows kept until expiry for replay proof.
+model OAuthPendingAuthorization {
+  id                 String         @id @default(uuid())
+  stateHash          String         @unique
+  connectionId       String
+  connection         Connection     @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionTenant   Connection?    @relation("OAuthPendingAuthorizationTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: Cascade, map: "OAuthPendingAuthorization_tenant_connection_fkey")
+  // NULL = agency-level connection (composite FK cannot bind; the plain
+  // connection FK + service binding check still pin the slot).
+  tenantId           String?
+  tenant             Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  provider           String
+  connectionType     ConnectionType
+  actorId            String
+  actor              User           @relation("OAuthPendingActor", fields: [actorId], references: [id], onDelete: Cascade)
+  redirectUri        String
+  scopes             String[]       @default([])
+  pkceApplied        Boolean        @default(false)
+  verifierCiphertext Bytes?
+  verifierNonce      Bytes?
+  createdAt          DateTime       @default(now())
+  expiresAt          DateTime
+  consumedAt         DateTime?
+
+  @@index([connectionId])
+  @@index([tenantId])
+  @@index([actorId])
+  @@index([expiresAt])
+}
+
+// Sync runs: raw JSON stored, then normalised. Dashboards read normalised
+// tables ONLY — never call a platform API from a page render.
+model SyncRun {
+  id                String     @id @default(uuid())
+  connectionId      String
+  connection        Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  connectionTenant Connection? @relation("SyncRunTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: Cascade, map: "SyncRun_tenant_connection_fkey")
+  // Denormalized tenant scope for RLS (NULL = agency-level connection).
+  tenantId          String?
+  tenant            Tenant?    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // Sync idempotency: a retried run with the same key does not double-apply.
+  idempotencyKey    String?    @unique
+  startedAt         DateTime   @default(now())
+  finishedAt        DateTime?
+  status            SyncStatus @default(RUNNING)
+  recordsSynced     Int        @default(0)
+  error             String?
+  // Honour 429/Retry-After; never hard-code a limit (D-10).
+  retryAfterSeconds Int?
+  cursor            String?
+  attempt           Int        @default(1)
+  rawRef            String?
+
+  @@index([connectionId])
+  @@index([tenantId])
+  @@index([connectionId, status])
+}
+
+enum SyncStatus {
+  RUNNING
+  OK
+  PARTIAL
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Analytics / Reporting (module 4). Every report carries source, attribution
+// window, last-sync time, timezone/currency. Stale data is labelled stale.
+// Health score is ADVISORY-ONLY + EXPERIMENTAL (D-03a) — never client-visible.
+// ---------------------------------------------------------------------------
+model Report {
+  id                String          @id @default(uuid())
+  tenantId          String
+  tenant            Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  businessUnitId    String?
+  businessUnit      BusinessUnit?   @relation(fields: [businessUnitId], references: [id])
+  businessUnitTenant BusinessUnit? @relation("ReportTenantBusinessUnit", fields: [tenantId, businessUnitId], references: [tenantId, id], onDelete: SetNull, map: "Report_tenant_businessUnit_fkey")
+  title             String
+  // Client sees PUBLISHED only; DRAFT is invisible at policy + RLS level.
+  status            ReportStatus    @default(DRAFT)
+  publishedAt       DateTime?
+  version           Int             @default(1)
+  periodStart       DateTime
+  periodEnd         DateTime
+  source            String // e.g. "Meta Graph API v27.0", "GA4 Data API"
+  attributionWindow String?
+  lastSyncAt        DateTime
+  timezone          String
+  currency          String
+  // Mismatch labelling (D-03b): "send with the mismatch labelled", not blocked.
+  mismatchNote      String?
+  pdfUrl            String?
+  verdict           String?
+  badNews           String?
+  createdById       String?
+  createdBy         User?           @relation("ReportCreator", fields: [createdById], references: [id])
+  verdictById       String?
+  verdictBy         User?           @relation("ReportVerdictBy", fields: [verdictById], references: [id])
+  approvedById      String?
+  approvedBy        User?           @relation("ReportApprover", fields: [approvedById], references: [id])
+  publishedById     String?
+  publishedBy       User?           @relation("ReportPublisher", fields: [publishedById], references: [id])
+  // Run18 (F-362): frozen at PUBLISHED in the same tx as the transition —
+  // report header + ordered sections as published, sha256 over canonical
+  // JSON. Later section/report edits cannot rewrite what the client saw;
+  // a correction is a new report pointing back via supersedesId.
+  publishedSnapshot     Json?
+  publishedSnapshotHash String?
+  supersedesId          String?
+  supersedes            Report?       @relation("ReportSupersedes", fields: [supersedesId], references: [id])
+  supersedesTenant Report? @relation("ReportTenantSupersedes", fields: [tenantId, supersedesId], references: [tenantId, id], onDelete: SetNull, map: "Report_tenant_supersedes_fkey")
+  supersededBy          Report[]      @relation("ReportSupersedes")
+  sections          ReportSection[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  reportSectionReportTenantRefs ReportSection[] @relation("ReportSectionTenantReport")
+  reportSupersedesTenantRefs Report[] @relation("ReportTenantSupersedes")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([businessUnitId])
+}
+
+enum ReportStatus {
+  DRAFT
+  IN_REVIEW
+  APPROVED
+  PUBLISHED
+  SUPERSEDED
+  ARCHIVED
+}
+
+model HealthSnapshot {
+  id                     String   @id @default(uuid())
+  tenantId               String
+  tenant                 Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  // Composite 0–100: ADVISORY-ONLY, EXPERIMENTAL, never client-visible (D-03a).
+  compositeScore         Int?
+  approvalTurnaroundDays Float?
+  paymentLatenessDays    Int?
+  ticketCount30d         Int?
+  slaBreach30d           Int?
+  reportOpenRate         Float? // Measures OPENS, not reading — label it as such.
+  meetingNoShows90d      Int?
+  computedAt             DateTime @default(now())
+  inputFlags             Json?
+  label                  String   @default("EXPERIMENTAL")
+
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Audit log — append-only. NO role, including Super Admin, can edit or delete
+// an entry in the application (ROLES-DEEP §1.3). Every Super Admin action,
+// every role switch (demo), every break-glass action, every Lifecycle view
+// is logged here.
+// ---------------------------------------------------------------------------
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actor      User     @relation("AuditActor", fields: [actorId], references: [id])
+  tenantId   String? // NULL = agency-wide action
+  // R37-B: was a bare scalar (no FK) — orphan tenant ids were storable.
+  // Restrict, never Cascade/SetNull: tenant hard-delete must not erase
+  // or unattributed-ify audit history.
+  tenant     Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Restrict, map: "AuditLog_tenantId_fkey")
+  action     String // e.g. "ROLE_CHANGED", "BREAK_GLASS_GRANTED", "LIFECYCLE_VIEWED"
+  targetType String?
+  targetId   String?
+  // Break-glass actions carry their grant id here (D-01).
+  grantId    String?
+  detail     Json?
+  // Append idempotency + hash chain (see audit/audit.ts). Raw before/after
+  // are never stored — only SHA-256 hashes of the redacted state.
+  eventId    String?  @unique
+  beforeHash String?
+  afterHash  String?
+  prevHash   String?
+  entryHash  String?  @unique
+  ipAddress  String?
+  requestId  String?
+  createdAt  DateTime @default(now())
+  @@index([prevHash])
+
+  @@index([actorId])
+  @@index([tenantId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([tenantId, createdAt])
+  @@index([targetType, targetId])
+}
+
+// ---------------------------------------------------------------------------
+// Break-glass (D-01, canonical — 24h auto-expiry; see ADR-011 for the O-2
+// 4h conflict). A grant missing ANY control cannot be created (enforced in
+// code + in the service layer, not just in the UI).
+// ---------------------------------------------------------------------------
+model BreakGlassGrant {
+  id         String           @id @default(uuid())
+  holderId   String
+  holder     User             @relation("BreakGlassHolder", fields: [holderId], references: [id])
+  approverId String
+  approver   User             @relation("BreakGlassApprover", fields: [approverId], references: [id])
+  // Scope-limited to ONE named thing: one integration OR one client.
+  scopeType  BreakGlassScope
+  scopeId    String
+  reason     String
+  incidentId String
+  // Auto-expiry: 24h per D-01 (canonical). The value is read from config
+  // (BREAK_GLASS_MAX_HOURS) and asserted against D-01 in tests — see ADR-011.
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  // Post-use review within 72h (D-01). An unused grant still gets a review
+  // entry ("granted, unused, expired").
+  reviewedAt DateTime?
+  reviewNote String?
+  status     BreakGlassStatus @default(ACTIVE)
+  approvedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([holderId])
+  @@index([approverId])
+  @@index([expiresAt])
+  @@index([scopeType, scopeId])
+}
+
+enum BreakGlassScope {
+  INTEGRATION
+  CLIENT
+}
+
+// ---------------------------------------------------------------------------
+// Specialist portals (D-12–D-17, 7 Dec 2026). Per-person powers, preview
+// sessions, handoffs. UNVALIDATED by Prisma itself (G-1): `prisma validate`
+// still fails at engine download (ECONNRESET, re-attempted 7 Dec 2026
+// ~19:56 IST, same failure as the foundation session). These models are
+// hand-checked against Prisma 7 syntax but MUST pass `prisma validate` +
+// `prisma migrate` on build-start day before any DB-backed claim is cited.
+// ---------------------------------------------------------------------------
+
+// Per-person power grant (D-13). Role gives the FLOOR (what the role may
+// ever do); a grant gives the CEILING for one person, one module, one
+// action, one client (tenantId) — or all assigned clients when tenantId
+// is NULL (Super Admin only; a NULL-tenant grant is agency-wide and is
+// listed separately on the powers page so it cannot hide).
+// - reason is REQUIRED: the "why", recorded at grant time, shown on the
+//   powers page, and written to the audit log (POWER_GRANTED).
+// - expiresAt NULL = no expiry (standing grant). Expiry is enforced in
+//   code (isPowerActive), not by a DB job — a grant past expiry is dead
+//   even if no cleanup ever runs.
+// - Revocation is a timestamp, never a delete: the grant row + its audit
+//   trail survive forever (append-only history, same rule as AuditLog).
+// - @@unique cannot stop two NULL-tenant duplicates (Postgres treats NULLs
+//   as distinct); code rejects live duplicates AND R34-E migration
+//   20261209070000 adds a partial unique for live NULL-tenant grants.
+model PowerGrant {
+  id           String      @id @default(uuid())
+  userId       String
+  user         User        @relation("PowerHolder", fields: [userId], references: [id])
+  module       PowerModule
+  action       PowerAction
+  tenantId     String?
+  tenant       Tenant?     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grantedById  String
+  grantedBy    User        @relation("PowerGranter", fields: [grantedById], references: [id])
+  reason       String
+  grantedAt    DateTime    @default(now())
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  revokedById  String?
+  revokedBy    User?       @relation("PowerRevoker", fields: [revokedById], references: [id])
+  revokeReason String?
+
+  @@unique([userId, module, action, tenantId])
+  @@index([userId, revokedAt, expiresAt])
+  @@index([userId])
+  @@index([tenantId])
+  @@index([expiresAt])
+}
+
+// Preview-as-member session (D-15). Super Admin views the OS as one member:
+// logged, read-only, expiring. NEVER a demo switcher — there is no
+// client-side role switch anywhere; a preview needs a live Super Admin
+// token + a real member id + an expiry, and it cannot target SUPER_ADMIN
+// or AUDITOR. endedAt set on explicit end; otherwise expiresAt governs.
+// Read-only is enforced in the service layer (see G-13: pre-existing
+// CRM/Finance/Projects mutations do not yet consult the preview flag).
+model PreviewSession {
+  id           String    @id @default(uuid())
+  adminId      String
+  admin        User      @relation("PreviewAdmin", fields: [adminId], references: [id])
+  targetUserId String
+  targetUser   User      @relation("PreviewTarget", fields: [targetUserId], references: [id])
+  // Read-only is ALWAYS true. There is no writable preview mode.
+  readOnly     Boolean   @default(true)
+  expiresAt    DateTime
+  endedAt      DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([targetUserId])
+  @@index([expiresAt])
+}
+
+// Handoff (D-16). The task → review → approval → client pipeline as a
+// state machine, not a status string edited by hand.
+// - ONE owner (ownerId), ONE deadline (deadline), ONE approval gate
+//   (approvalId — a single Approval row; a second gate cannot be added).
+// - No self-approval in code: decidedById must differ from ownerId AND
+//   from the user who submitted the handoff for review (submittedById).
+//   The approver must ALSO hold the APPROVE power for the task's module +
+//   tenant — enforced in HandoffService, asserted in the suite.
+// - CHANGES_REQUESTED loops to IN_REVIEW; DELIVERED_TO_CLIENT is terminal.
+model Handoff {
+  id            String       @id @default(uuid())
+  taskId        String
+  task          Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  ownerId       String
+  owner         User         @relation("HandoffOwner", fields: [ownerId], references: [id])
+  reviewerId    String
+  reviewer      User         @relation("HandoffReviewer", fields: [reviewerId], references: [id])
+  submittedById String?
+  submittedBy   User?        @relation("HandoffSubmitter", fields: [submittedById], references: [id])
+  stage         HandoffStage @default(DRAFT)
+  version       Int          @default(1)
+  deadline      DateTime
+  approvalId    String?      @unique
+  approval      Approval?    @relation(fields: [approvalId], references: [id])
+  decidedById   String?
+  decidedBy     User?        @relation("HandoffDecider", fields: [decidedById], references: [id])
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([taskId])
+  @@index([ownerId])
+  @@index([reviewerId])
+  @@index([stage])
+}
+
+// ---------------------------------------------------------------------------
+// Founder elaboration 7 Dec 2026 ~19:56 IST (added to the same pass):
+// Super Admin assignment, in-OS communication, notifications/reminders/
+// automation, docs vault. Same honesty rule: models + pure rules are real
+// and tested; anything needing a live DB / live WhatsApp / live e-sign is
+// a labelled stub. UNVALIDATED by Prisma (G-1) like the rest of the schema.
+// ---------------------------------------------------------------------------
+
+/**
+ * Task priority (founder elaboration). Deadlines already exist (dueDate);
+ * priority is the second half of "assign work with a deadline".
+ */
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+/**
+ * Member ↔ client assignment (Super Admin only). One row per live
+ * assignment; unassigning sets unassignedAt + handoverNote instead of
+ * deleting the row — the assignment history is the audit trail of who
+ * owned which client when. The guard resolves accessible tenants from
+ * these rows (+ PowerGrant tenants + TaskAssignee) — G-2 narrows here.
+ */
+model ClientAssignment {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation("ClientAssignee", fields: [userId], references: [id])
+  tenantId       String
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignedById   String
+  assignedBy     User           @relation("AssignmentGranter", fields: [assignedById], references: [id])
+  reason         String
+  assignedAt     DateTime       @default(now())
+  unassignedAt   DateTime?
+  unassignedById String?
+  unassignedBy   User?          @relation("AssignmentUnassigner", fields: [unassignedById], references: [id])
+  handoverNote   String?
+  kind           AssignmentKind @default(TEAM)
+
+  // R34-E: one LIVE row per user+tenant via partial unique in
+  // migration 20261209070000 (unassignedAt IS NULL).
+  @@unique([userId, tenantId, unassignedAt])
+  @@index([userId, unassignedAt])
+  @@index([userId])
+  @@index([tenantId])
+}
+
+/**
+ * Assignment events — the append-only history of every assign / reassign /
+ * unassign on clients AND tasks. A REASSIGN or UNASSIGN row WITHOUT a
+ * handoverNote cannot be created: the service refuses it and the suite
+ * asserts the refusal. "Silent reassign" does not exist in code.
+ */
+model AssignmentEvent {
+  id           String           @id @default(uuid())
+  action       AssignmentAction
+  // Exactly one of tenantId / taskId is set: client assignment vs task assignment.
+  tenantId     String?
+  tenant       Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  taskId       String?
+  task         Task?            @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  fromUserId   String?
+  fromUser     User?            @relation("AssignmentFrom", fields: [fromUserId], references: [id])
+  toUserId     String?
+  toUser       User?            @relation("AssignmentTo", fields: [toUserId], references: [id])
+  // MANDATORY for REASSIGN and UNASSIGN. The note says what is done, what
+  // is pending, and where the work lives — so the next owner is not blind.
+  handoverNote String?
+  actedById    String
+  actedBy      User             @relation("AssignmentActor", fields: [actedById], references: [id])
+  createdAt    DateTime         @default(now())
+
+  @@index([tenantId])
+  @@index([taskId])
+  @@index([toUserId])
+}
+
+enum AssignmentAction {
+  ASSIGN
+  REASSIGN
+  UNASSIGN
+}
+
+/**
+ * In-OS communication thread. ONE thread per scope: a client, a task, or
+ * a project. Threads are tenant-scoped — a thread NEVER spans two clients.
+ * WhatsApp messages land here too (same thread, channel WHATSAPP), so the
+ * OS is the single record of the conversation, not the phone.
+ */
+model Thread {
+  id          String      @id @default(uuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scopeType   ThreadScope
+  scopeId     String // task id / project id / tenant id, per scopeType
+  title       String
+  createdById String
+  createdBy   User        @relation("ThreadCreator", fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+
+  participants ThreadParticipant[]
+  messages     ThreadMessage[]
+
+  @@unique([tenantId, scopeType, scopeId])
+  @@index([tenantId])
+  @@index([scopeType, scopeId])
+}
+
+enum ThreadScope {
+  CLIENT
+  TASK
+  PROJECT
+}
+
+model ThreadParticipant {
+  threadId String
+  thread   Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User     @relation(fields: [userId], references: [id])
+  joinedAt DateTime @default(now())
+
+  @@id([threadId, userId])
+  @@index([userId])
+}
+
+enum MessageChannel {
+  IN_OS
+  WHATSAPP
+}
+
+model ThreadMessage {
+  id                String         @id @default(uuid())
+  threadId          String
+  thread            Thread         @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  authorId          String
+  author            User           @relation(fields: [authorId], references: [id])
+  body              String
+  channel           MessageChannel @default(IN_OS)
+  // WhatsApp message id, when the message came from / went to WhatsApp.
+  // Idempotency: a redelivered webhook with the same id is a no-op.
+  externalMessageId String?        @unique
+  createdAt         DateTime       @default(now())
+
+  @@index([threadId])
+  @@index([authorId])
+  @@index([createdAt])
+}
+
+/**
+ * Notifications / reminders / automation (founder elaboration).
+ * Categories are the seven the founder named, for TEAM and CLIENT
+ * recipients alike. A Notification row is a draft until SENT: the engine
+ * builds drafts, the sender (in-app now; email/WhatsApp when connected)
+ * marks them SENT/FAILED. dedupeKey stops the same reminder firing twice
+ * for the same thing on the same day. Preferences are per recipient, per
+ * category, per channel — a client who turns off WhatsApp reminders still
+ * gets in-app ones; turning a category off never silences the in-app
+ * record, only the outbound channel (the record is the audit trail).
+ */
+enum NotificationCategory {
+  DUE_SOON
+  OVERDUE
+  APPROVAL_WAITING
+  CLIENT_WAITING
+  TOKEN_EXPIRY
+  INVOICE_DUE
+  RENEWAL_DUE
+  SECURITY_ALERT
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  DEAD_LETTER
+}
+
+model Notification {
+  id            String               @id @default(uuid())
+  userId        String
+  user          User                 @relation(fields: [userId], references: [id])
+  tenantId      String?
+  tenant        Tenant?              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category      NotificationCategory
+  channel       NotificationChannel
+  title         String
+  body          String
+  status        NotificationStatus   @default(PENDING)
+  scheduledFor  DateTime
+  sentAt        DateTime?
+  failureReason String?
+  // category + subject + day: the same reminder never fires twice.
+  dedupeKey     String               @unique
+  subjectType   String?
+  subjectId     String?
+  attempts      Int                  @default(0)
+  readAt        DateTime?
+  deadLetterAt  DateTime?
+  createdAt     DateTime             @default(now())
+
+  @@index([userId])
+  @@index([tenantId])
+  @@index([status, scheduledFor])
+}
+
+model NotificationPreference {
+  userId    String
+  user      User                 @relation(fields: [userId], references: [id])
+  category  NotificationCategory
+  channel   NotificationChannel
+  enabled   Boolean              @default(true)
+  updatedAt DateTime             @updatedAt
+
+  @@id([userId, category, channel])
+}
+
+/**
+ * Docs vault — versioned, access-controlled, audited.
+ * - One VaultDocument per agreement/SOW/NDA/invoice/brand asset. Versions
+ * are append-only: uploading a new version NEVER overwrites the old
+ * file — the old version stays readable (audit + "what did the client
+ * actually sign" both need it).
+ * - Access is per member per document (VaultAccess). No access row = no
+ * read, even for a member assigned to the client. Revocation is a
+ * timestamp: a revoked member's old version reads stop immediately
+ * (enforced in code on every read, asserted in the suite).
+ * - E-sign is a STUB (esign.stub.ts): no provider is called, no signature
+ * is real, until a provider is connected by Super Admin. A document
+ * marked "signed" without a provider call cannot exist in code.
+ */
+enum VaultDocType {
+  AGREEMENT
+  SOW
+  NDA
+  INVOICE
+  BRAND_ASSET
+  OTHER
+}
+
+model VaultDocument {
+  id             String       @id @default(uuid())
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type           VaultDocType
+  title          String
+  currentVersion Int          @default(1)
+  createdById    String
+  createdBy      User         @relation("VaultDocCreator", fields: [createdById], references: [id])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  versions     VaultVersion[]
+  accessGrants VaultAccess[]
+  contracts    Contract[]
+  contractVaultDocumentTenantRefs Contract[] @relation("ContractTenantVaultDocument")
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([type])
+}
+
+model VaultVersion {
+  id           String        @id @default(uuid())
+  documentId   String
+  document     VaultDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version      Int
+  // S3 object key. Files never pass through the app server (presigned URLs).
+  s3Key        String
+  sha256       String?
+  sizeBytes    Int?
+  mimeType     String?
+  note         String?
+  uploadedById String
+  uploadedBy   User          @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime      @default(now())
+
+  @@unique([documentId, version])
+  @@unique([s3Key])
+  @@index([documentId])
+}
+
+model VaultAccess {
+  id           String        @id @default(uuid())
+  documentId   String
+  document     VaultDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id])
+  grantedById  String
+  grantedBy    User          @relation("VaultAccessGranter", fields: [grantedById], references: [id])
+  reason       String
+  grantedAt    DateTime      @default(now())
+  // Optional expiry: a time-boxed grant (e.g. an auditor's 30-day access).
+  // Enforced in code on every read, like revocation.
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  revokedById  String?
+  revokedBy    User?         @relation("VaultAccessRevoker", fields: [revokedById], references: [id])
+  revokeReason String?
+
+  @@index([documentId, userId, revokedAt])
+  @@index([documentId])
+  @@index([userId])
+  @@index([revokedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Run15 canonical model (2026-12-08) — additive only. One model reconciling
+// frontend seed / in-memory domain / Prisma. Mapping + state machines:
+// research_notes/agency-os/run15/02-CANONICAL-MODEL.md and
+// @agency-os/shared canonical.ts. Money is integer paise everywhere.
+// No operational/financial rows are seeded for the 9 roster brands here.
+// ---------------------------------------------------------------------------
+
+enum ClientStatus {
+  SETUP_PENDING
+  ONBOARDING
+  ACTIVE
+  PAUSED
+  OFFBOARDING
+  ARCHIVED
+  CHURNED
+}
+
+/// R38-B (C-11): churn taxonomy, mirrors CHURN_REASONS in
+/// apps/api/src/domain/churn-taxonomy.ts (keep in lockstep).
+enum ChurnReason {
+  PRICE
+  RESULTS
+  SERVICE_QUALITY
+  BUSINESS_CLOSED
+  MOVED_IN_HOUSE
+  COMPETITOR
+  BUDGET_CUT
+  NON_PAYMENT
+  CONTRACT_END_NO_RENEW
+  OTHER
+}
+
+enum ClientRelationshipKind {
+  UNKNOWN
+  WEBSITE_LOGO_ROSTER
+  CONFIRMED_CLIENT
+  HOUSE_CLIENT
+  SOCIAL_EVIDENCE_CLIENT
+}
+
+enum ClientEvidenceKind {
+  NONE
+  WEBSITE_LOGO
+  WEBSITE_LOGO_AND_CASE_STUDY
+  WEBSITE_CASE_STUDY
+  SOCIAL_EVIDENCE
+}
+
+enum AssignmentKind {
+  ACCOUNT_MANAGER
+  TEAM
+}
+
+enum AgreementStatus {
+  DRAFT
+  SENT
+  SIGNED
+  ACTIVE
+  EXPIRING
+  RENEWED
+  EXPIRED
+  TERMINATED
+  VOID
+}
+
+enum BreakGlassStatus {
+  REQUESTED
+  ACTIVE
+  EXPIRED
+  REVOKED
+  REVIEWED
+}
+
+/// The one agency (internal OS, not SaaS). Singleton row; GSTIN here feeds
+/// every invoice, so it is SA-only write and audited.
+model Agency {
+  id            String   @id @default(uuid())
+  name          String
+  legalName     String?
+  gstin         String?  @unique
+  placeOfSupply String?
+  timezone      String   @default("Asia/Kolkata")
+  currency      String   @default("INR")
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  users       User[]
+  tenants     Tenant[]
+  invoiceSequences InvoiceSequence[]
+  taxProfiles TaxProfile[]
+  settings    Setting[]
+}
+
+/// Display/seed mirror of the Role enum for the SA matrix screen.
+/// The enum + policy code remain the enforcement truth, never this table.
+model RoleDefinition {
+  id          String   @id @default(uuid())
+  role        Role     @unique
+  label       String
+  description String?
+  isSystem    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum SettingScope {
+  AGENCY
+  USER
+}
+
+/// Agency thresholds / user prefs. Unique(scope, agencyId, userId, key)
+/// cannot stop NULL duplicates in Postgres; R34-E migration 20261209070000
+/// adds partial uniques for every NULL shape.
+model Setting {
+  id          String       @id @default(uuid())
+  scope       SettingScope
+  agencyId    String?
+  agency      Agency?      @relation(fields: [agencyId], references: [id])
+  userId      String?
+  user        User?        @relation("SettingOwner", fields: [userId], references: [id], onDelete: Cascade)
+  updatedById String?
+  updatedBy   User?        @relation("SettingUpdater", fields: [updatedById], references: [id])
+  key         String
+  value       Json
+  version     Int          @default(1)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([scope, agencyId, userId, key])
+  @@index([scope, key])
+  @@index([userId])
+}
+
+enum ProposalStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  WITHDRAWN
+}
+
+model Proposal {
+  id          String         @id @default(uuid())
+  tenantId    String?
+  tenant      Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  leadId      String?
+  lead        Lead?          @relation(fields: [leadId], references: [id])
+  leadTenant Lead? @relation("ProposalTenantLead", fields: [tenantId, leadId], references: [tenantId, id], onDelete: SetNull, map: "Proposal_tenant_lead_fkey")
+  title       String
+  status      ProposalStatus @default(DRAFT)
+  amountPaise Int?
+  currency    String         @default("INR")
+  validUntil  DateTime?
+  sentAt      DateTime?
+  decidedAt   DateTime?
+  version     Int            @default(1)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  projects Project[]
+  projectProposalTenantRefs Project[] @relation("ProjectTenantProposal")
+
+  // R37-B: parent key for Project composite tenant FK.
+  @@unique([tenantId, id])
+  @@index([tenantId])
+  @@index([leadId])
+  @@index([status])
+}
+
+enum RetainerStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  ONE_TIME
+}
+
+/// Contract amount truth. Tenant carries NO retainer amount column;
+/// margin = retainer/invoice revenue minus CostEntry, derived, not stored.
+model Retainer {
+  id            String         @id @default(uuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contractId    String?
+  contract      Contract?      @relation(fields: [contractId], references: [id])
+  contractTenant Contract? @relation("RetainerTenantContract", fields: [tenantId, contractId], references: [tenantId, id], onDelete: SetNull, map: "Retainer_tenant_contract_fkey")
+  amountPaise   Int
+  currency      String         @default("INR")
+  billingCycle  BillingCycle   @default(MONTHLY)
+  status        RetainerStatus @default(DRAFT)
+  startDate     DateTime
+  endDate       DateTime?
+  nextInvoiceAt DateTime?
+  // R38-B (C-10): contracted terms (were audit-detail only). NULL =
+  // not contracted/configured, never 0. DB CHECKs in the r38b
+  // migration enforce hours bounds and rollover consistency
+  // (carryUnused=true requires cap 1..amountPaise + expiry 1..12;
+  // carryUnused=false/NULL forbids cap/expiry).
+  contractedHoursPerCycle    Float?
+  rolloverCarryUnused        Boolean?
+  rolloverCapPaise           Int?
+  rolloverExpiresAfterCycles Int?
+  version       Int            @default(1)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  invoices Invoice[]
+  invoiceRetainerTenantRefs Invoice[] @relation("InvoiceTenantRetainer")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+enum CostCategory {
+  STAFF_TIME
+  FREELANCER
+  AD_SPEND_PASS_THROUGH
+  TOOLING
+  PRODUCTION
+  OTHER
+}
+
+/// Cost side of margin. tenantId NULL = agency overhead (SA-only read).
+model CostEntry {
+  id          String       @id @default(uuid())
+  tenantId    String?
+  tenant      Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?     @relation(fields: [projectId], references: [id])
+  projectTenant Project? @relation("CostEntryTenantProject", fields: [tenantId, projectId], references: [tenantId, id], onDelete: SetNull, map: "CostEntry_tenant_project_fkey")
+  category    CostCategory
+  amountPaise Int
+  currency    String       @default("INR")
+  incurredAt  DateTime
+  description String?
+  createdById String?
+  createdBy   User?        @relation("CostEntryCreator", fields: [createdById], references: [id])
+  createdAt   DateTime     @default(now())
+
+  @@index([tenantId, incurredAt])
+  @@index([projectId])
+}
+
+enum CreditNoteStatus {
+  DRAFT
+  ISSUED
+  APPLIED
+  VOID
+}
+
+model CreditNote {
+  id         String           @id @default(uuid())
+  tenantId   String
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId  String
+  invoice    Invoice          @relation(fields: [invoiceId], references: [id])
+  invoiceTenant Invoice @relation("CreditNoteTenantInvoice", fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, map: "CreditNote_tenant_invoice_fkey")
+  number     String           @unique
+  basePaise  Int
+  taxPaise   Int              @default(0)
+  totalPaise Int
+  reason     String
+  status     CreditNoteStatus @default(DRAFT)
+  issuedAt   DateTime?
+  version    Int              @default(1)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([tenantId, status])
+  @@index([invoiceId])
+}
+
+enum TaxProfileOwner {
+  AGENCY
+  CLIENT
+}
+
+/// GST determination inputs. Exactly one of agencyId/tenantId per owner
+/// type (service-enforced). Rate in basis points: 1800 = 18%.
+model TaxProfile {
+  id            String          @id @default(uuid())
+  ownerType     TaxProfileOwner
+  agencyId      String?
+  agency        Agency?         @relation(fields: [agencyId], references: [id])
+  tenantId      String?
+  tenant        Tenant?         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  legalName     String?
+  gstin         String?
+  placeOfSupply String?
+  sacCode       String?
+  gstRateBps    Int             @default(1800)
+  isDefault     Boolean         @default(false)
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@index([agencyId])
+  @@index([tenantId])
+}
+
+/// A person at the client, with or without a portal login (userId).
+/// User.contactType mirrors this only for CLIENT-role logins.
+model ClientContact {
+  id          String            @id @default(uuid())
+  tenantId    String
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String?           @unique
+  user        User?             @relation(fields: [userId], references: [id])
+  userTenant User? @relation("ClientContactTenantUser", fields: [tenantId, userId], references: [tenantId, id], onDelete: SetNull, map: "ClientContact_tenant_user_fkey")
+  name        String
+  email       String?
+  phone       String?
+  contactType ClientContactType @default(STAFF)
+  isPrimary   Boolean           @default(false)
+  isActive    Boolean           @default(true)
+  version     Int               @default(1)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([tenantId, isActive])
+}
+
+/// Capacity truth for workload (hours, not task counts). Workload itself
+/// is derived from Task.estimateHours; snapshots are a later job concern.
+model CapacityProfile {
+  id                   String   @id @default(uuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  capacityHoursPerWeek Float
+  skills               String[] @default([])
+  effectiveFrom        DateTime @default(now())
+  version              Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model LeavePeriod {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startDate DateTime
+  endDate   DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, startDate])
+}
+
+enum PaymentStatus {
+  INITIATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+/// Money truth is the verified webhook that creates/updates this row,
+/// never the browser callback. Invoice.paidAt/total stay derived views.
+model Payment {
+  id                String        @id @default(uuid())
+  tenantId          String
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceId         String
+  invoice           Invoice       @relation(fields: [invoiceId], references: [id])
+  invoiceTenant Invoice @relation("PaymentTenantInvoice", fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, map: "Payment_tenant_invoice_fkey")
+  provider          String
+  providerPaymentId String?       @unique
+  providerOrderId   String?
+  amountPaise       Int
+  // Run18 (F-362): cumulative refunded paise, 0 <= refundedPaise <=
+  // amountPaise (DB CHECK). Net collected = amountPaise - refundedPaise
+  // for CAPTURED/PARTIALLY_REFUNDED, 0 for REFUNDED. A legacy
+  // PARTIALLY_REFUNDED row with refundedPaise = 0 has an UNKNOWN prior
+  // refund and must be reconciled manually — never guessed.
+  refundedPaise     Int           @default(0)
+  currency          String        @default("INR")
+  method            String?
+  status            PaymentStatus @default(INITIATED)
+  webhookEventId    String?       @unique
+  webhookEvent      WebhookEvent? @relation(fields: [webhookEventId], references: [id])
+  webhookEventTenant WebhookEvent? @relation("PaymentTenantWebhookEvent", fields: [tenantId, webhookEventId], references: [tenantId, id], onDelete: SetNull, map: "Payment_tenant_webhookEvent_fkey")
+  capturedAt        DateTime?
+  version           Int           @default(1)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  refunds           PaymentRefund[]
+  paymentRefundPaymentTenantRefs PaymentRefund[] @relation("PaymentRefundTenantPayment")
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@index([invoiceId])
+}
+
+/// One row per refund event against a captured Payment (Run18, F-362).
+/// Append-only allocation record: Payment.refundedPaise is the running
+/// total, this table is the auditable history + idempotency store.
+/// providerRefundId / idempotencyKey are unique so a replayed refund
+/// request is a no-op, never a second money-out.
+model PaymentRefund {
+  id               String   @id @default(uuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentId        String
+  payment          Payment  @relation(fields: [paymentId], references: [id])
+  paymentTenant Payment @relation("PaymentRefundTenantPayment", fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict, map: "PaymentRefund_tenant_payment_fkey")
+  invoiceId        String
+  invoice          Invoice  @relation(fields: [invoiceId], references: [id])
+  invoiceTenant Invoice @relation("PaymentRefundTenantInvoice", fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict, map: "PaymentRefund_tenant_invoice_fkey")
+  amountPaise      Int
+  providerRefundId String?  @unique
+  idempotencyKey   String?  @unique
+  reason           String?
+  createdById      String?
+  createdAt        DateTime @default(now())
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@index([paymentId])
+  @@index([invoiceId])
+}
+
+/// Gap-free invoice number counter (Run18, F-362). One row per
+/// (agencyKey, series, financialYear); allocation is an atomic
+/// upsert-increment INSIDE the invoice-creation transaction, so a
+/// rollback consumes no number (unlike a Postgres SEQUENCE, which
+/// gaps on abort). agencyKey is the single-agency sentinel "agency"
+/// (internal OS for ONE agency; Agency rows are not wired to tenants
+/// yet, agencyId stays NULL until they are).
+/// financialYear is the Indian FY label, e.g. "2026-27" (Apr-Mar).
+model InvoiceSequence {
+  id            String   @id @default(uuid())
+  agencyKey     String   @default("agency")
+  agencyId      String?
+  agency        Agency?  @relation(fields: [agencyId], references: [id])
+  series        String   @default("INV")
+  financialYear String
+  lastValue     Int      @default(0)
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([agencyKey, series, financialYear])
+}
+
+/// Immutable snapshot per approval submission; sha256 binds the decision
+/// to exact bytes, not a file name or mutable version number alone.
+model ApprovalVersion {
+  id            String         @id @default(uuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  approvalId    String
+  approval      Approval       @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  approvalTenant Approval @relation("ApprovalVersionTenantApproval", fields: [tenantId, approvalId], references: [tenantId, id], onDelete: Cascade, map: "ApprovalVersion_tenant_approval_fkey")
+  version       Int
+  fileId        String?
+  file          File?          @relation(fields: [fileId], references: [id])
+  fileTenant File? @relation("ApprovalVersionTenantFile", fields: [tenantId, fileId], references: [tenantId, id], onDelete: SetNull, map: "ApprovalVersion_tenant_file_fkey")
+  sha256        String?
+  submittedById String
+  submittedBy   User           @relation("ApprovalVersionSubmitter", fields: [submittedById], references: [id])
+  submittedAt   DateTime       @default(now())
+  status        ApprovalStatus @default(PENDING)
+  decidedById   String?
+  decidedBy     User?          @relation("ApprovalVersionDecider", fields: [decidedById], references: [id])
+  decidedAt     DateTime?
+  comment       String?
+
+  @@unique([approvalId, version])
+  @@index([tenantId])
+}
+
+enum MessageVisibility {
+  INTERNAL
+  CLIENT
+}
+
+/// INTERNAL messages must never reach the client projection (BOPLA).
+model TicketMessage {
+  id         String            @id @default(uuid())
+  tenantId   String
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticketId   String
+  ticket     Ticket            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketTenant Ticket @relation("TicketMessageTenantTicket", fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade, map: "TicketMessage_tenant_ticket_fkey")
+  authorId   String
+  author     User              @relation(fields: [authorId], references: [id])
+  body       String
+  visibility MessageVisibility @default(CLIENT)
+  createdAt  DateTime          @default(now())
+  editedAt   DateTime?
+
+  @@index([ticketId, createdAt])
+  @@index([tenantId])
+}
+
+enum SlaEventType {
+  START
+  PAUSE
+  RESUME
+  BREACH
+  MET
+}
+
+model SlaEvent {
+  id       String       @id @default(uuid())
+  tenantId String
+  tenant   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticketId String
+  ticket   Ticket       @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketTenant Ticket @relation("SlaEventTenantTicket", fields: [tenantId, ticketId], references: [tenantId, id], onDelete: Cascade, map: "SlaEvent_tenant_ticket_fkey")
+  type     SlaEventType
+  reason   String?
+  actorId  String?
+  at       DateTime     @default(now())
+
+  @@index([ticketId, at])
+  @@index([tenantId])
+}
+
+enum ReportSectionKind {
+  SUMMARY
+  KPI
+  CHART
+  NARRATIVE
+  BAD_NEWS
+  VERDICT
+  NEXT_STEPS
+}
+
+/// Locked by snapshot at publish; every number section carries its own
+/// source/window/freshness labels, not just the report header.
+model ReportSection {
+  id                String            @id @default(uuid())
+  tenantId          String
+  tenant            Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reportId          String
+  report            Report            @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  reportTenant Report @relation("ReportSectionTenantReport", fields: [tenantId, reportId], references: [tenantId, id], onDelete: Cascade, map: "ReportSection_tenant_report_fkey")
+  kind              ReportSectionKind
+  title             String
+  body              Json?
+  sortOrder         Int               @default(0)
+  source            String?
+  attributionWindow String?
+  lastSyncAt        DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  figures           ReportSectionFigure[]
+  figureSectionTenantRefs ReportSectionFigure[] @relation("ReportSectionFigureTenantSection")
+
+  @@unique([tenantId, id])
+  @@unique([reportId, sortOrder])
+  @@index([tenantId])
+  @@index([reportId, kind])
+}
+
+/// Normalised analytics store. Immutable; a platform revision is a new
+/// row. dimensionsHash makes the natural key unique-able in Postgres.
+model MetricSnapshot {
+  id                String      @id @default(uuid())
+  tenantId          String
+  tenant            Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connectionId      String?
+  connection        Connection? @relation(fields: [connectionId], references: [id])
+  connectionTenant Connection? @relation("MetricSnapshotTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: SetNull, map: "MetricSnapshot_tenant_connection_fkey")
+  platform          String
+  metric            String
+  date              DateTime
+  value             Decimal     @db.Decimal(18, 4)
+  dimensions        Json?
+  dimensionsHash    String      @default("")
+  attributionWindow String?
+  sourceUpdatedAt   DateTime?
+  ingestedAt        DateTime    @default(now())
+  // R26-B (R25F-03/10): niche KPI slot + provenance labels. A figure
+  // without sourceLabel/cohortLabel must not be mixed into a report.
+  kpiSlot           String?
+  sourceLabel       String?
+  cohortLabel       String?
+
+  reportSectionFigures ReportSectionFigure[]
+  figureMetricTenantRefs ReportSectionFigure[] @relation("ReportSectionFigureTenantMetric")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, platform, metric, date, dimensionsHash])
+  @@index([tenantId, metric, date])
+}
+
+/// R38-B (C-19): figure tying as rows, not only body Json. One row per
+/// figure displayed in a report section, FK-bound to the exact
+/// MetricSnapshot it displays. Composite tenant FKs to BOTH parents
+/// make a cross-tenant figure unrepresentable in SQL (data-mix guard);
+/// displayedValue is re-validated against the metric at review/publish.
+/// Body Json {text,figures} is kept as the published-snapshot copy;
+/// service refuses body/row divergence at the transition gate.
+model ReportSectionFigure {
+  id               String         @id @default(uuid())
+  tenantId         String
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reportSectionId  String
+  reportSection    ReportSection  @relation(fields: [reportSectionId], references: [id], onDelete: Cascade)
+  reportSectionTenant ReportSection @relation("ReportSectionFigureTenantSection", fields: [tenantId, reportSectionId], references: [tenantId, id], onDelete: Cascade, map: "ReportSectionFigure_tenant_section_fkey")
+  metricSnapshotId String
+  metricSnapshot   MetricSnapshot @relation(fields: [metricSnapshotId], references: [id], onDelete: Restrict)
+  metricSnapshotTenant MetricSnapshot @relation("ReportSectionFigureTenantMetric", fields: [tenantId, metricSnapshotId], references: [tenantId, id], onDelete: Restrict, map: "ReportSectionFigure_tenant_metric_fkey")
+  displayedValue   Decimal        @db.Decimal(18, 4)
+  createdAt        DateTime       @default(now())
+
+  @@unique([tenantId, id])
+  @@unique([reportSectionId, metricSnapshotId])
+  @@index([tenantId])
+  @@index([reportSectionId])
+  @@index([metricSnapshotId])
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  DEAD_LETTER
+}
+
+/// Written in the same DB transaction as the mutation + AuditLog;
+/// workers deliver notifications/sync/PDF/dunning from here only.
+model OutboxEvent {
+  id            String       @id @default(uuid())
+  tenantId      String?
+  tenant        Tenant?      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now())
+  processedAt   DateTime?
+  lastError     String?
+  dedupeKey     String?      @unique
+  createdAt     DateTime     @default(now())
+
+  @@index([status, availableAt])
+  @@index([tenantId])
+  @@index([aggregateType, aggregateId])
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+/// Dedupe store for Razorpay/WhatsApp/Meta/Google webhooks. Payload is
+/// hashed, not stored raw, unless a redacted copy is explicitly needed.
+model WebhookEvent {
+  id              String             @id @default(uuid())
+  tenantId        String?
+  tenant          Tenant?            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connectionId    String?
+  connection      Connection?        @relation(fields: [connectionId], references: [id])
+  connectionTenant Connection? @relation("WebhookEventTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: SetNull, map: "WebhookEvent_tenant_connection_fkey")
+  provider        String
+  externalEventId String
+  payloadHash     String?
+  status          WebhookEventStatus @default(RECEIVED)
+  receivedAt      DateTime           @default(now())
+  processedAt     DateTime?
+  lastError       String?
+
+  payment Payment?
+  paymentWebhookEventTenantRefs Payment[] @relation("PaymentTenantWebhookEvent")
+
+  // R37-B: parent key for Payment composite tenant FK.
+  @@unique([tenantId, id])
+  @@unique([provider, externalEventId])
+  @@index([tenantId])
+  @@index([status, receivedAt])
+}
+
+enum F120ItemStatus {
+  NOT_STARTED
+  INVENTORIED
+  IN_PROGRESS
+  VERIFIED
+  BLOCKED
+  NOT_APPLICABLE
+}
+
+/// F-120 migration tracker (WhatsApp-only cut-off 2026-12-31). One row per
+/// account/surface once inventoried by SA; no account rows are seeded here.
+model F120Item {
+  id           String         @id @default(uuid())
+  tenantId     String?
+  tenant       Tenant?        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connectionId String?
+  connection   Connection?    @relation(fields: [connectionId], references: [id])
+  connectionTenant Connection? @relation("F120ItemTenantConnection", fields: [tenantId, connectionId], references: [tenantId, id], onDelete: SetNull, map: "F120Item_tenant_connection_fkey")
+  surface      String
+  accountLabel String?
+  status       F120ItemStatus @default(NOT_STARTED)
+  ownerId      String?
+  owner        User?          @relation("F120Owner", fields: [ownerId], references: [id])
+  dueDate      DateTime?
+  evidenceNote String?
+  verifiedAt   DateTime?
+  version      Int            @default(1)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([status, dueDate])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// R26-B — craft entities, competitor, claims gate, reconciliation slot.
+// Synthesis Rank 7 / run25h cluster 5 (craft), R25F-01..04/10.
+// Every tenant-owned row: tenantId NOT NULL + RLS (migration
+// 20261209050000_r26_craft_competitor_claims). Minimum fields only;
+// queues/UI wiring are coordinator work — schema alone is not a loop.
+// ---------------------------------------------------------------------------
+
+enum CraftStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  DONE
+  ARCHIVED
+}
+
+/// Multi-hat member (B-08): a member holds a SET of crafts. Exactly one
+/// isPrimary row per member (partial unique index in migration SQL —
+/// Prisma cannot express it). User.specialistType stays as the legacy
+/// mirror of the primary until services read this join.
+model MemberSpecialistType {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation("MemberCraftMember", fields: [userId], references: [id], onDelete: Cascade)
+  specialistType SpecialistType
+  isPrimary      Boolean        @default(false)
+  assignedById   String?
+  assignedBy     User?          @relation("MemberCraftAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([userId, specialistType])
+  @@index([specialistType])
+}
+
+model KeywordSet {
+  id        String      @id @default(uuid())
+  tenantId  String
+  tenant    Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title     String
+  keywords  String[]    @default([])
+  intent    String
+  targetUrl String?
+  locale    String?
+  status    CraftStatus @default(DRAFT)
+  ownerId   String?
+  owner     User?       @relation("KeywordSetOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version   Int         @default(1)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+enum AdPlatform {
+  META
+  GOOGLE
+  OTHER
+}
+
+model AdCampaign {
+  id               String      @id @default(uuid())
+  tenantId         String
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title            String
+  platform         AdPlatform
+  objective        String
+  // Integer paise only; NULL = budget not set (never invented).
+  dailyBudgetPaise Int?
+  externalId       String?
+  startsAt         DateTime?
+  endsAt           DateTime?
+  status           CraftStatus @default(DRAFT)
+  ownerId          String?
+  owner            User?       @relation("AdCampaignOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version          Int         @default(1)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+model ContentCalendarItem {
+  id         String      @id @default(uuid())
+  tenantId   String
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title      String
+  channel    String
+  publishAt  DateTime
+  status     CraftStatus @default(DRAFT)
+  approvalId String?
+  claimId    String?
+  claim      Claim?      @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  claimTenant Claim? @relation("ContentCalendarItemTenantClaim", fields: [tenantId, claimId], references: [tenantId, id], onDelete: Restrict, map: "ContentCalendarItem_tenant_claim_fkey")
+  ownerId    String?
+  owner      User?       @relation("CalendarItemOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version    Int         @default(1)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, publishAt])
+  @@index([tenantId, status])
+}
+
+model Shoot {
+  id               String      @id @default(uuid())
+  tenantId         String
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title            String
+  scheduledAt      DateTime
+  location         String
+  // People on camera need recorded consent before publish (R25F gym/clinic).
+  consentConfirmed Boolean     @default(false)
+  status           CraftStatus @default(SCHEDULED)
+  ownerId          String?
+  owner            User?       @relation("ShootOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version          Int         @default(1)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, scheduledAt])
+}
+
+model WebsitePageTask {
+  id            String      @id @default(uuid())
+  tenantId      String
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title         String
+  url           String
+  purpose       String
+  changeSummary String?
+  status        CraftStatus @default(DRAFT)
+  ownerId       String?
+  owner         User?       @relation("WebsitePageTaskOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version       Int         @default(1)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+model PodcastEpisode {
+  id           String      @id @default(uuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title        String
+  guestOrTopic String
+  recordAt     DateTime?
+  publishAt    DateTime?
+  status       CraftStatus @default(DRAFT)
+  ownerId      String?
+  owner        User?       @relation("PodcastEpisodeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+}
+
+/// WhatsApp template/flow SLOT only: records what must exist + its
+/// provider approval state as reported by SA. No sending from here;
+/// F-120/WABA connection is external.
+model WhatsAppTemplateSlot {
+  id             String      @id @default(uuid())
+  tenantId       String
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  title          String
+  templateName   String
+  category       String
+  language       String
+  flowName       String?
+  providerStatus String      @default("NOT_SUBMITTED")
+  status         CraftStatus @default(DRAFT)
+  ownerId        String?
+  owner          User?       @relation("WhatsAppSlotOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  version        Int         @default(1)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, templateName, language])
+  @@index([tenantId, status])
+}
+
+// --- Competitor (R25F-02): manual dated observations ONLY. -------------
+enum CompetitorObservationSource {
+  MANUAL_PUBLIC_PAGE
+  MANUAL_IN_PERSON
+  MANUAL_CLIENT_REPORTED
+  MANUAL_OTHER
+}
+
+model Competitor {
+  id            String                  @id @default(uuid())
+  tenantId      String
+  tenant        Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name          String
+  websiteUrl    String?
+  locationLabel String?
+  // Internal strategy note — NEVER in the client projection.
+  internalNotes String?
+  clientVisible Boolean                 @default(false)
+  observations  CompetitorObservation[]
+  observationCompetitorTenantRefs CompetitorObservation[] @relation("CompetitorObservationTenantCompetitor")
+  version       Int                     @default(1)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId])
+}
+
+model CompetitorObservation {
+  id            String                      @id @default(uuid())
+  tenantId      String
+  tenant        Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  competitorId  String
+  competitor    Competitor                  @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  competitorTenant Competitor @relation("CompetitorObservationTenantCompetitor", fields: [tenantId, competitorId], references: [tenantId, id], onDelete: Cascade, map: "CompetitorObservation_tenant_competitor_fkey")
+  source        CompetitorObservationSource
+  sourceLabel   String
+  observedAt    DateTime
+  observedById  String?
+  observedBy    User?                       @relation("CompetitorObserver", fields: [observedById], references: [id], onDelete: Restrict)
+  summary       String
+  // Observed shelf price only (integer paise); never an estimated metric.
+  pricePaise    Int?
+  offerText     String?
+  clientVisible Boolean                     @default(false)
+  expiresAt     DateTime?
+  createdAt     DateTime                    @default(now())
+
+  @@unique([tenantId, id])
+  @@index([tenantId, competitorId, observedAt])
+}
+
+// --- Claims / compliance gate (R25F-04) ---------------------------------
+enum ClaimType {
+  TREATMENT
+  TRANSFORMATION
+  RESULTS_PLACEMENT
+  PRICE_OFFER
+  STARTING_PRICE
+  GENERAL
+}
+
+enum ClaimStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+model Claim {
+  id               String       @id @default(uuid())
+  tenantId         String
+  tenant           Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  claimType        ClaimType
+  claimText        String
+  evidenceUrl      String?
+  evidenceNote     String?
+  disclaimer       String?
+  validFrom        DateTime?
+  expiresAt        DateTime
+  status           ClaimStatus  @default(DRAFT)
+  makerId          String
+  maker            User         @relation("ClaimMaker", fields: [makerId], references: [id])
+  // Client-side owner/approver id (plain id: may be a ClientContact user).
+  ownerId          String?
+  secondReviewerId String?
+  secondReviewer   User?        @relation("ClaimSecondReviewer", fields: [secondReviewerId], references: [id], onDelete: Restrict)
+  reviewedAt       DateTime?
+  calendarItems    ContentCalendarItem[]
+  calendarItemClaimTenantRefs ContentCalendarItem[] @relation("ContentCalendarItemTenantClaim")
+  version          Int          @default(1)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, expiresAt])
+}
+
+// --- Revenue/lead-truth reconciliation slot (R25F-01) -------------------
+enum ReconciliationKind {
+  STORE_VS_ADS
+  CRM_ADMISSIONS_VS_ADS
+  GBP_VS_CALLS
+  OTHER
+}
+
+enum ReconciliationStatus {
+  NOT_CONNECTED
+  PENDING
+  OK
+  VARIANCE_FLAGGED
+}
+
+model ReconciliationRun {
+  id             String               @id @default(uuid())
+  tenantId       String
+  tenant         Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind           ReconciliationKind
+  periodStart    DateTime
+  periodEnd      DateTime
+  leftSource     String
+  rightSource    String
+  // NULL until both sources are really connected — never back-filled
+  // from an ads-platform self-report.
+  leftValuePaise  BigInt?
+  rightValuePaise BigInt?
+  variancePct    Decimal?             @db.Decimal(8, 2)
+  thresholdPct   Decimal              @default(10) @db.Decimal(8, 2)
+  status         ReconciliationStatus @default(NOT_CONNECTED)
+  note           String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([tenantId, id])
+  @@index([tenantId, kind, periodStart])
+}
