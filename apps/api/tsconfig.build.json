@@ -1,0 +1,1 @@
+{"compilerOptions":{"rootDir":"src"},"exclude":["node_modules","dist","test/**/*","src/**/*.spec.ts"],"extends":"./tsconfig.json","include":["src/**/*"]}

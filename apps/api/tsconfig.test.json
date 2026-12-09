@@ -1,0 +1,1 @@
+{"compilerOptions":{"baseUrl":".","paths":{"@agency-os/shared":["../../packages/shared/src/index.ts"]}},"extends":"./tsconfig.json","include":["src/**/*","test/**/*"]}
