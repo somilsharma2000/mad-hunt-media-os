@@ -1,0 +1,1181 @@
+@import "tailwindcss";
+
+/* Mad Hunt Media OS — global styles (run12 visual polish).
+   Founder direction 2026-12-08: the old dark-maroon-everywhere staff canvas
+   is retired. Every role now works on a calm warm-ivory workspace; maroon is
+   an accent/action colour, true red is urgency/destructive only, and the
+   deep charcoal-plum sidebar is the single dark brand anchor.
+   Zero gradients, no glass, no generic SaaS blue/purple, no heavy shadows.
+   Fonts: Fraunces (display headlines / brand moments only — NEVER numbers)
+   + Inter (UI, body, ALL numbers with tabular figures), wired via next/font
+   in layout.tsx. Motion: 90/150/200/300/400/500ms tokens below.
+   Contrast (computed, WCAG): ink/ivory 14.1, secondary/ivory 6.4,
+   muted/ivory 4.9, maroon/paper 10.5, ivory/sidebar 14.1, sage/sage-tint
+   5.1, danger/paper 6.5. Clay #B76E5D (3.5 on ivory) and brass #B99A67
+   (2.4 on ivory) are NON-TEXT accents on light surfaces — use clay-deep /
+   brass-deep for text there; brass text is fine on the sidebar (5.9).
+   Muted text must not sit on --sunken (4.1) — use secondary there. */
+
+:root {
+  /* ---- run12 palette (locked direction) ---- */
+  --ivory: #f7f2e9; /* workspace canvas, every role */
+  --paper: #fffdf9; /* cards, topbar, inputs, panels */
+  --raised: #f1e9dc; /* raised fills, neutral chips, hover wells */
+  --sunken: #e9dfce; /* sunken wells, pressed fills */
+  --ink: #2b2024; /* espresso-plum primary text */
+  --ink-2: #62545a; /* secondary text */
+  --ink-muted: #75666b; /* muted text (ivory/paper/raised only) */
+  --sidebar: #2a2027; /* charcoal-plum brand anchor */
+  --sidebar-raised: #3a2d34; /* sidebar hover / wells */
+  --sidebar-border: #46363e; /* sidebar hairlines */
+  --sidebar-text: #f7f2e9; /* ivory on sidebar */
+  --sidebar-2: #d8c6be; /* sidebar secondary text */
+  --sidebar-muted: #b8a49e; /* sidebar muted text */
+  --sidebar-faint: #a68f89; /* sidebar group labels (AA on sidebar) */
+  --maroon: #6b2737; /* primary action / accent — never the canvas */
+  --maroon-hover: #5a1f2e;
+  --maroon-active: #4c1a27;
+  --clay: #b76e5d; /* warm accent, non-text on light */
+  --clay-deep: #8f4a38; /* clay as text on paper/rose */
+  --rose: #f3e2dc; /* rose tint: active rows, info, focus halo */
+  --sage: #52664d; /* success text / icon */
+  --sage-tint: #e4e9dd; /* success fill */
+  --brass: #b99a67; /* restrained brass: rules, sidebar labels */
+  --brass-deep: #7c6234; /* brass as text on light */
+  --danger: #b42318; /* true red — urgency / destructive only */
+  --danger-tint: #f9e3de;
+  --warning: #8a5a00;
+  --warning-tint: #f3e5c3;
+  --success: var(--sage);
+  --success-tint: var(--sage-tint);
+  --border: #d9cdb8; /* decorative hairline */
+  --border-strong: #9a8465; /* visible boundary (≥3:1 on ivory/paper) */
+  --border-input: #9a8465; /* form-control boundary */
+  --focus: var(--maroon);
+  /* Semantic aliases sections already reference (G12-09) — defined here so
+     they resolve to the palette, never to divergent per-file fallbacks.
+     Values match the fallbacks sections were written against, so defining
+     them changes no rendered colour. Mirrored in lib/theme.ts. */
+  --accent: var(--maroon);
+  --surface-inverse: var(--sidebar);
+  --text-on-inverse: var(--sidebar-text);
+  --text-on-accent: var(--paper);
+  --shadow-card: 0 1px 2px rgb(43 32 36 / 0.04), 0 4px 14px rgb(43 32 36 / 0.05);
+  --shadow-pop: 0 2px 8px rgb(42 32 39 / 0.08), 0 14px 34px rgb(42 32 39 / 0.16);
+
+  /* ---- legacy --mh-* aliases (deprecated; re-pointed to run12 so any
+     not-yet-migrated section code de-reds instead of breaking). New code
+     uses the semantic tokens below, never these names. ---- */
+  --mh-black: var(--sidebar);
+  --mh-maroon-950: var(--ink);
+  --mh-maroon-900: #33262d;
+  --mh-maroon-800: #3e3038;
+  --mh-maroon-700: var(--maroon);
+  --mh-maroon-500: var(--ink-muted);
+  --mh-maroon-300: #efc9c4;
+  --mh-red: var(--danger);
+  --mh-red-deep: #8f1d13;
+  --mh-red-bright: #ff9d94;
+  --mh-cream: var(--ivory);
+  --mh-cream-2: var(--raised);
+  --mh-cream-3: var(--sunken);
+  --mh-paper: var(--paper);
+  --mh-ink: var(--ink);
+  --mh-maroon-deep-text: var(--maroon);
+  --mh-border-light: var(--border-strong);
+  --mh-border-light-strong: #7c6a52;
+  --mh-border-dark: #8a737c;
+  --mh-border-dark-strong: #a68f89;
+  --mh-muted-dark: var(--sidebar-muted);
+  --mh-success-light: var(--sage);
+  --mh-success-dark: #a9c29a;
+  --mh-success-tint-light: var(--sage-tint);
+  --mh-success-tint-dark: #2e3a2c;
+  --mh-warning-light: var(--warning);
+  --mh-warning-dark: #e8c87a;
+  --mh-warning-tint-light: var(--warning-tint);
+  --mh-warning-tint-dark: #3d3018;
+  --mh-danger-light: var(--danger);
+  --mh-danger-dark: #ff9d94;
+  --mh-danger-tint-light: var(--danger-tint);
+
+  /* fonts — wired to next/font/google in layout.tsx; fallbacks keep the
+     real stack if a font file ever fails. Fraunces 600/700, Inter 400–700,
+     Caveat 500/600. */
+  --font-display: var(--font-fraunces, "Fraunces"), "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter, "Inter"), -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-hand: var(--font-caveat, "Caveat"), "Segoe Print", "Bradley Hand", cursive;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* spacing scale — no other spacing values. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* type scale — five working sizes, not twelve. */
+  --text-display: 34px;
+  --text-page-title: 22px;
+  --text-section: 15px;
+  --text-body: 14px;
+  --text-meta: 12px;
+  --text-kpi: 28px;
+  --text-hand: 18px;
+  --text-banner: 12px;
+
+  /* motion durations (ms) + Material 3 easings */
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 200ms;
+  --motion-medium: 300ms;
+  --motion-slow: 400ms;
+  --motion-ceiling: 500ms;
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --ease-move: cubic-bezier(0.2, 0, 0, 1);
+  --ease-linear: linear;
+
+  /* shape — soft premium radii */
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --radius-modal: 16px;
+}
+
+/* Semantic workspace tokens — ONE light workspace for every role (run12).
+   [data-theme="dark"] is a legacy attribute value: it deliberately maps to
+   the same light semantics so no wrapper can flip the canvas back to the
+   retired dark-maroon staff treatment. The sidebar carries its own dark
+   tokens (--sidebar-*) and re-scopes these names inside itself. */
+:root,
+[data-theme="light"],
+[data-theme="dark"] {
+  --surface-page: var(--ivory);
+  --surface-card: var(--paper);
+  --surface-raised: var(--raised);
+  --surface-sunken: var(--sunken);
+  --surface-brand: var(--maroon);
+  --surface-brand-hover: var(--maroon-hover);
+  --surface-sidebar: var(--sidebar);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-2);
+  --text-muted: var(--ink-muted);
+  --text-on-brand: var(--paper);
+  --text-tint: var(--rose);
+  --border: #d9cdb8;
+  --border-strong: #9a8465;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.55;
+  background: var(--surface-page);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--rose);
+  color: var(--ink);
+}
+
+/* Headings are Fraunces — headlines / brand moments only.
+   Numbers, tables, buttons, forms, badges, toasts: Inter, never Fraunces. */
+h1,
+h2,
+.font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Tabular numbers — MANDATORY on every money, count, percentage, date and
+   table figure. All numbers are Inter + tnum, always. */
+.tnum,
+table,
+td,
+th,
+.kpi,
+.money {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* Links are never colour-only — always underlined. */
+a {
+  color: var(--maroon);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  transition: color var(--motion-fast) var(--ease-move);
+}
+a:hover {
+  color: var(--clay-deep);
+}
+
+/* Focus rings — 2px + 2px offset; maroon on the ivory workspace, ivory
+   inside the dark sidebar / brand moments. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mh-sidebar :focus-visible,
+[data-surface="dark"] :focus-visible {
+  outline-color: var(--sidebar-text);
+}
+/* Run16 U1 — programmatic focus must be visible too: drawer/switcher/
+   search/inbox move focus by script, which does not match
+   :focus-visible, so keyboard users got no visible location (14 P1-5).
+   Any [data-autofocus] target and any focus inside an open dialog
+   surface gets the same ring; the page H1 (focused on section change)
+   gets a ring so the new location is visible, not just announced. */
+[data-autofocus]:focus,
+[role="dialog"] :focus,
+#mh-page-title:focus,
+#mh-main:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.mh-sidebar [data-autofocus]:focus,
+.mh-sidebar[role="dialog"] :focus {
+  outline-color: var(--sidebar-text);
+}
+#mh-main:focus {
+  outline-offset: -2px;
+}
+
+/* ---- shared controls (sections may adopt; inline styles still win) ---- */
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  color: var(--text-primary);
+}
+/* Disabled: explicit colours, NO opacity (G12-03). Global opacity stacked
+   on section-level disabled colours and blended text to ~2.8:1. Secondary
+   text on sunken is 5.42:1; sections that set their own disabled colours
+   inline still win, but nothing dims them further. */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  background: var(--sunken);
+  color: var(--ink-2);
+  border-color: var(--border);
+}
+input:disabled:hover,
+select:disabled:hover,
+textarea:disabled:hover {
+  border-color: var(--border);
+}
+button {
+  transition: background-color var(--motion-fast) var(--ease-move),
+    border-color var(--motion-fast) var(--ease-move),
+    color var(--motion-fast) var(--ease-move),
+    opacity var(--motion-fast) var(--ease-move);
+}
+input,
+select,
+textarea {
+  transition: border-color var(--motion-fast) var(--ease-move),
+    background-color var(--motion-fast) var(--ease-move);
+  background: var(--paper);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-control);
+  padding: 9px 12px;
+  line-height: 1.45;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--ink-2);
+}
+/* Focus ring is maroon like every other control (G12-04) — the old rose
+   outline was 1.24:1 on paper, effectively invisible. Rose may be a halo
+   in addition, never instead of a visible ring. */
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--maroon);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Run22 button foundation: 44px floor unconditionally (was 40px desktop,
+   44px only ≤480px). Variants: primary / secondary (base) / danger / ghost.
+   Pending = aria-busy + aria-disabled (focus kept, click locked by the
+   component) with NO opacity dimming (G12-03). Success styling exists for
+   server-confirmed results only — never wire it to demo/local actions. */
+.mh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-move),
+    border-color var(--motion-fast) var(--ease-move),
+    color var(--motion-fast) var(--ease-move),
+    transform var(--motion-instant) var(--ease-move);
+}
+.mh-btn:hover {
+  background: var(--raised);
+}
+.mh-btn:active {
+  background: var(--sunken);
+  transform: translateY(1px);
+}
+.mh-btn:disabled,
+.mh-btn:disabled:hover,
+.mh-btn:disabled:active {
+  background: var(--sunken);
+  border-color: var(--border);
+  border-style: dashed;
+  color: var(--ink-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+  box-shadow: none;
+  transform: none;
+}
+/* R31-B (R30-E Devil S2): disabled actions looked enabled — beige
+   filled buttons users tap and feel ignored by. EVERY disabled
+   button (raw section buttons included, not only .mh-btn) now reads
+   disabled at a glance: dimmed + not-allowed cursor. Switch keeps
+   its explicit-colour contract (G12-03); pending keeps full strength
+   because pending is not disabled. Reason text stays visible beside
+   the control (Button disabledReason / section notes). */
+button:disabled:not(.mh-switch) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.mh-btn-primary {
+  background: var(--maroon);
+  border-color: var(--maroon);
+  color: var(--paper);
+}
+.mh-btn-primary:hover {
+  background: var(--maroon-hover);
+  border-color: var(--maroon-hover);
+}
+.mh-btn-primary:active {
+  background: var(--maroon-active);
+}
+.mh-btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--paper);
+}
+.mh-btn-danger:hover {
+  background: #8f1d13;
+  border-color: #8f1d13;
+}
+.mh-btn-danger:active {
+  background: #7a180f;
+}
+.mh-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--maroon);
+}
+.mh-btn-ghost:hover {
+  background: var(--rose);
+}
+.mh-btn-ghost:active {
+  background: var(--sunken);
+}
+/* Secondary is the base .mh-btn look, named so call sites can say so. */
+.mh-btn-secondary {
+  background: var(--paper);
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+.mh-btn-secondary:hover {
+  background: var(--raised);
+}
+.mh-btn-secondary:active {
+  background: var(--sunken);
+}
+/* Pending: colours stay at full strength (no opacity dimming); only the
+   cursor and the locked press say "working". Spinner rotation is linear
+   (the one linear-motion exception); the reduced-motion kill-switch
+   below collapses it to a static ring and the pending label carries
+   the meaning. */
+.mh-btn[aria-busy="true"] {
+  cursor: progress;
+}
+.mh-btn[aria-busy="true"]:active {
+  transform: none;
+}
+@keyframes mh-btn-spin {
+  to { transform: rotate(360deg); }
+}
+.mh-btn-spinner {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: mh-btn-spin 800ms var(--ease-linear) infinite;
+}
+/* Server-confirmed success only (icon + word rendered by Button). */
+.mh-btn[data-state="success"],
+.mh-btn[data-state="success"]:hover,
+.mh-btn[data-state="success"]:active {
+  background: var(--sage-tint);
+  border-color: var(--sage);
+  color: var(--sage);
+  cursor: default;
+  transform: none;
+}
+/* Visible reason next to a real-disabled control (Button / Switch).
+   Ordinary text in reading order — never title/tooltip-only. */
+.mh-disabled-reason {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--text-meta);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+/* Calm switch (Run22): 48×28 track centred in a 56×44 hit area, thumb
+   slides on the fast motion token, no bounce/overshoot, no opacity
+   dimming when disabled (explicit colours, G12-03). State is carried by
+   aria-checked plus the visible On/Off word Switch renders beside the
+   track — never colour alone. Run22 Worker I (E defects 2–3): enabled-off
+   is a solid deeper warm track so it separates from the paper card;
+   disabled reads dead by shape, not dimming — dashed track border and a
+   hollow (sunken-filled) knob, distinct from live-off at a glance. */
+.mh-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+}
+.mh-switch:disabled {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+  cursor: not-allowed;
+}
+.mh-switch-track {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  width: 48px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--border);
+  transition: background-color var(--motion-fast) var(--ease-move),
+    border-color var(--motion-fast) var(--ease-move);
+}
+.mh-switch[aria-checked="true"] .mh-switch-track {
+  background: var(--maroon);
+  border-color: var(--maroon);
+}
+/* Disabled: dashed border + hollow knob = unavailable, by shape.
+   Disabled-on still reads on (knob right, sage) without looking live. */
+.mh-switch:disabled .mh-switch-track {
+  border-style: dashed;
+}
+.mh-switch:disabled[aria-checked="true"] .mh-switch-track {
+  background: var(--sage-tint);
+  border-color: var(--sage);
+}
+.mh-switch:disabled[aria-checked="false"] .mh-switch-track {
+  background: var(--paper);
+  border-color: var(--border-strong);
+}
+.mh-switch-knob {
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--border-strong);
+  transition: transform var(--motion-fast) var(--ease-move),
+    background-color var(--motion-fast) var(--ease-move),
+    border-color var(--motion-fast) var(--ease-move);
+}
+.mh-switch[aria-checked="true"] .mh-switch-knob {
+  transform: translateX(20px);
+  background: var(--ivory);
+  border-color: transparent;
+}
+.mh-switch:disabled[aria-checked="false"] .mh-switch-knob {
+  background: var(--sunken);
+  border-style: dashed;
+}
+.mh-switch:disabled[aria-checked="true"] .mh-switch-knob {
+  background: var(--sage);
+  border-color: var(--sage);
+}
+/* Visible state word beside the track (On / Off). Fixed width so the
+   control does not jump when the word changes length. */
+.mh-switch-state {
+  min-width: 22px;
+  text-align: left;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.mh-switch[aria-checked="true"] .mh-switch-state {
+  color: var(--maroon);
+}
+.mh-switch:disabled .mh-switch-state {
+  color: var(--ink-muted);
+}
+
+.mh-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+}
+
+/* Status pills — icon + word + colour, never colour alone. Defined here
+   (run12) so every section shares one vocabulary; the shell no longer
+   injects its own copy. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+.pill-neutral {
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  border-color: var(--border);
+}
+.pill-paid,
+.pill-success {
+  background: var(--success-tint);
+  color: var(--success);
+  border-color: var(--sage);
+}
+.pill-overdue,
+.pill-danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.pill-amber,
+.pill-warning {
+  background: var(--warning-tint);
+  color: var(--warning);
+  border-color: var(--warning);
+}
+.pill-info {
+  background: var(--rose);
+  color: var(--maroon);
+  border-color: var(--clay);
+}
+
+/* Breadcrumb / back-link + role-gate rows: hover lives here because the
+   components style layout inline (inline background would kill :hover). */
+.mh-crumb-link {
+  color: var(--maroon);
+  border-radius: 6px;
+  transition: color var(--motion-fast) var(--ease-move);
+}
+.mh-crumb-link:hover {
+  color: var(--clay-deep);
+}
+.mh-crumb-link:active {
+  color: var(--maroon-active);
+}
+.mh-gate-role {
+  background: var(--paper);
+  border: 1px solid var(--border);
+  transition: background-color var(--motion-fast) var(--ease-move),
+    border-color var(--motion-fast) var(--ease-move);
+}
+.mh-gate-role:hover {
+  background: var(--rose);
+  border-color: var(--clay);
+}
+.mh-gate-role:active {
+  background: var(--sunken);
+}
+.mh-role-row {
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-move);
+}
+.mh-role-row:hover {
+  background: var(--raised);
+}
+.mh-role-row:active {
+  background: var(--sunken);
+}
+.mh-role-row.is-active {
+  background: var(--rose);
+  border-color: var(--clay);
+}
+.mh-role-row.is-active:hover {
+  background: var(--rose);
+}
+
+/* Tables: quiet hairlines, meta header, warm hover. Inline section styles
+   still win where they set their own values. */
+table {
+  border-collapse: collapse;
+}
+th {
+  font-size: var(--text-meta);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  text-align: left;
+}
+th,
+td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+tbody tr {
+  transition: background-color var(--motion-fast) var(--ease-move);
+}
+tbody tr:hover {
+  background: var(--raised);
+}
+
+/* Tables scroll internally with a sticky identifier column. */
+.table-scroll {
+  overflow-x: auto;
+}
+.table-scroll th:first-child,
+.table-scroll td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface-card);
+}
+
+/* Page title — one H1 per screen, Fraunces, the working context (never the
+   word "Dashboard" as a heading). */
+.mh-page-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-page-title);
+  line-height: 1.3;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+/* Heading structure support (Run16 U1, audit 14 P1-4): one H1 (shell
+   page title), then real H2 per card/region and H3 below it — no level
+   skips. Sections adopt these instead of styled divs; sizes keep the
+   existing visual hierarchy so adoption changes semantics, not looks. */
+h2.mh-section-title,
+.mh-section-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-section);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0;
+  margin: 0;
+  color: var(--text-primary);
+}
+h3.mh-subsection-title,
+.mh-subsection-title {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+/* Skip link (Run16 U1, audit 14 P1-3): first focusable element, hidden
+   until keyboard focus, jumps past the sidebar to <main>. */
+.mh-skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 16px;
+  min-height: 44px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  background: var(--paper);
+  color: var(--maroon);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  font-size: 14px;
+  transform: translateY(-200%);
+}
+.mh-skip-link:focus {
+  transform: translateY(0);
+}
+
+/* Visually hidden but announced — aria-live region for role switches. */
+.mh-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- enter motion (run12 motion pass) ----
+   Surfaces that mount on demand (role panel/sheet, toast, drawer scrim,
+   section content) fade/slide in instead of popping at full opacity.
+   Opacity + transform only: no layout shift, no figure animation.
+   Durations stay in the 120-240ms microinteraction band; the drawer
+   itself keeps its 300ms medium token. The reduced-motion kill-switch
+   below collapses all of these to ~0ms. */
+@keyframes mh-panel-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes mh-sheet-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mh-toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes mh-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mh-content-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.mh-content-in {
+  animation: mh-content-in 170ms var(--ease-enter);
+}
+
+/* Reduced motion — ONE signal only (H-01): :root[data-motion], set
+   pre-paint by layout.tsx from the stored preference, else the OS
+   setting (lib/theme.ts). There is deliberately no
+   @media (prefers-reduced-motion) kill-switch here or in any section:
+   a stored "full" choice must win over the OS, and the media query
+   silently overrode it. Content must still appear; never leave a
+   pre-animation hidden state as the default. */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+:root[data-motion="reduced"] .marquee {
+  animation: none !important;
+}
+
+/* Mobile stacking — ≤480px: grids stack to one column, tables scroll
+   internally (never page-level horizontal scroll), touch targets ≥44px. */
+@media (max-width: 480px) {
+  .stack-mobile {
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  .stack-mobile > * {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    min-height: 44px;
+  }
+  body {
+    overflow-x: hidden;
+  }
+  .mh-page-title {
+    font-size: 19px;
+  }
+  .mh-card {
+    padding: 16px;
+  }
+}
+
+/* ---- Run23 block grammar (F-B02/B17/B18) ----
+   One geometry for every screen block: content 1080 (shell), card
+   padding 20 (16 ≤640), radius card 14 / control 10, block gap 16,
+   block heading 15/650 Inter, body 13 staff (client surfaces may use
+   14 via their own class), meta 12. Screens migrate file-by-file to
+   these classes and delete their local <style> geometry; inline
+   styles must not re-specify padding/radius/type for a block. */
+.mh-block {
+  background: var(--surface-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+  min-width: 0;
+}
+.mh-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.mh-block-title {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--text-primary);
+}
+/* ONE status line per screen (demo / setup / scope), stated at the
+   highest level that covers it — never repeated per row or block.
+   Money/report figures keep their own demo chip (croppable surfaces). */
+.mh-status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.mh-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+}
+.mh-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+.mh-meta {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Shared demo marker — the only definition (components/ui/DemoDataChip). */
+.mh-demo-chip {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--warning);
+  background: var(--warning-tint);
+  color: var(--warning);
+  white-space: nowrap;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .mh-block { padding: 16px; }
+}
+
+/* ---- Run25-E primitives (audit C-03/C-04/C-07/C-08, boundaries) ---- */
+/* Connectivity banner: calm warning tint, never red (red = urgency only). */
+.mh-connectivity-banner {
+  display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
+  padding: 10px 16px; font-size: 14px; line-height: 1.5;
+  background: var(--warning-tint); color: var(--ink);
+  border-bottom: 1px solid var(--border-strong);
+}
+.mh-connectivity-banner[data-tone="info"] { background: var(--sage-tint); }
+@media print { .mh-connectivity-banner { display: none; } }
+
+/* Boundaries (error / loading / not-found). */
+.mh-boundary { max-width: 620px; margin: 10vh auto; padding: 24px; color: var(--ink); }
+.mh-boundary h1 { font-size: 24px; line-height: 1.3; margin: 0 0 12px; }
+.mh-boundary p { font-size: 15px; line-height: 1.6; color: var(--text-secondary); }
+.mh-boundary-ref { font-variant-numeric: tabular-nums; font-size: 13px; }
+.mh-boundary-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.mh-boundary-actions a { text-decoration: none; }
+.mh-skeleton-stack { display: grid; gap: 14px; margin-top: 24px; }
+.mh-skeleton { height: 18px; border-radius: 6px; background: var(--raised); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="reduced"]) .mh-skeleton {
+    animation: mh-skeleton-pulse 1.4s var(--ease-move) infinite alternate;
+  }
+}
+@keyframes mh-skeleton-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+
+/* Form primitives: 16px inputs at <=768px stop iOS auto-zoom (C-03). */
+.mh-field { display: grid; gap: 6px; margin: 0 0 16px; }
+.mh-field-label { font-size: 14px; font-weight: 600; color: var(--ink); }
+.mh-field-hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.mh-field-error { margin: 0; font-size: 13px; font-weight: 600; color: var(--danger); }
+.mh-input {
+  width: 100%; min-height: 44px; box-sizing: border-box;
+  padding: 10px 12px; border-radius: var(--radius-control, 10px);
+  border: 1px solid var(--border-input); background: var(--paper);
+  color: var(--ink); font: inherit; font-size: 14px; line-height: 1.45;
+}
+.mh-textarea { min-height: 96px; resize: vertical; }
+.mh-input[aria-invalid="true"] { border-color: var(--danger); }
+@media (max-width: 768px) { .mh-input { font-size: 16px; } }
+.mh-form-errors {
+  border: 1px solid var(--danger); background: var(--danger-tint);
+  border-radius: var(--radius-card); padding: 12px 16px; margin: 0 0 16px;
+  font-size: 14px; color: var(--ink);
+}
+.mh-form-errors p { margin: 0 0 6px; font-weight: 650; }
+.mh-form-errors ul { margin: 0; padding-left: 18px; }
+
+/* List primitives (C-04). */
+.mh-sticky-toolbar {
+  position: sticky; top: var(--mh-topbar-height, 56px); z-index: 5;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  padding: 10px 0; background: var(--ivory);
+  border-bottom: 1px solid var(--border);
+}
+.mh-pagination {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+  justify-content: space-between; padding: 12px 0;
+  font-size: 14px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.mh-pagination-controls { display: inline-flex; gap: 10px; align-items: center; }
+.mh-pagination-page { white-space: nowrap; }
+
+/* Approval evidence (C-08). */
+.mh-evidence { display: grid; gap: 12px; }
+.mh-evidence-meta {
+  display: flex; flex-wrap: wrap; gap: 8px 16px;
+  font-size: 13px; color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.mh-evidence-preview img, .mh-evidence-preview video {
+  display: block; max-width: 100%; height: auto;
+  border: 1px solid var(--border); border-radius: var(--radius-card);
+}
+.mh-evidence-blocked {
+  margin: 0; padding: 14px 16px; font-size: 14px; line-height: 1.55;
+  border: 1px dashed var(--border-strong); border-radius: var(--radius-card);
+  background: var(--raised); color: var(--ink);
+}
+.mh-evidence-confirm p { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
+.mh-evidence-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+
+/* ---- Run26-C bottom S2/S3 floor (audit ranks 14/15) ---- */
+/* iOS zoom floor: every text-entry control is 16px on phone/tablet,
+   including section inputs that set 13-14px inline (C-03). */
+@media (max-width: 768px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+/* 44px touch floor for every interactive element on touch widths;
+   inline min-heights below 44 cannot shrink a target (C-02). */
+@media (max-width: 1023px) {
+  button, input, select, textarea, [role="button"] { min-height: 44px; }
+}
+/* Titles wrap to two lines instead of single-line ellipsis (C-30).
+   R43-D: doubled class beats section mobile rules
+   (.appr-title/.tik-title overflow:visible !important) which defeated
+   the clamp and painted line 3 over the meta line below (R42
+   approvals-390). Clamp must clip, always. */
+.mh-title-2line.mh-title-2line {
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* Deep-link landing target keeps a visible outline while focused. */
+#mh-main [tabindex="-1"]:focus {
+  outline: 2px solid var(--maroon);
+  outline-offset: 2px;
+}
+/* Rank-reason chip: why this item sits where it sits (A-10). */
+.mh-rank-reason {
+  /* R39: plain meta, not a pill — repeated on every decision row, a
+     filled chip per row read as a status alarm. Word carries meaning. */
+  display: block; margin-top: 5px;
+  color: var(--text-muted); font-size: 12px; font-weight: 500; line-height: 1.45;
+}
+/* Card-per-row tables on phone: no squeezed columns, no hidden data;
+   each cell is labelled from data-label (C-05). */
+@media (max-width: 640px) {
+  table.mh-card-table { min-width: 0 !important; width: 100%; }
+  table.mh-card-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.mh-card-table tbody tr {
+    display: block; padding: 10px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  table.mh-card-table tbody td {
+    display: flex; justify-content: space-between; gap: 16px;
+    padding: 4px 8px !important; border-bottom: none; text-align: right;
+  }
+  table.mh-card-table tbody td::before {
+    content: attr(data-label);
+    font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--text-secondary);
+    text-align: left; flex: 0 0 auto;
+  }
+  table.mh-card-table tbody td[data-label=""]::before { content: none; }
+}
+/* Bottom tab bar (client / account manager, phone only): the daily
+   sections in thumb reach; drawer keeps the full map (C-06). */
+.mh-tabbar { display: none; }
+@media (max-width: 1023px) {
+  .mh-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
+    display: flex; background: var(--paper);
+    border-top: 1px solid var(--border-strong);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .mh-tabbar button {
+    flex: 1 1 0; min-height: 56px; min-width: 0;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 2px; padding: 6px 2px;
+    background: transparent; border: none; cursor: pointer;
+    color: var(--ink-2); font-size: 11px; font-weight: 600;
+    font-family: var(--font-sans);
+  }
+  .mh-tabbar button[aria-current="page"] { color: var(--maroon); box-shadow: inset 0 2px 0 var(--maroon); }
+  .mh-shell .mh-content { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+  .mh-shell .mh-toast { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+/* Print (C-21): article only — no shell chrome, chips or tab bar. */
+@media print {
+  .mh-sidebar, .mh-topbar, .mh-tabbar, .mh-toast, .mh-panel,
+  .mh-panel-scrim, .mh-skip-link, .mh-sticky-toolbar,
+  .mh-pagination, .mh-demo-chip { display: none !important; }
+  .mh-shell .mh-content { max-width: none; padding: 0 !important; }
+  body { background: #fff; }
+  .mh-block, .mh-card { box-shadow: none; break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+  @page { margin: 16mm; }
+}
+
+/* ---- R39 premium polish (human-eye pass, highest-traffic screens) ----
+   Calm ivory/maroon unchanged; red stays urgency-only. Fixes are
+   alignment/repetition only: no new colour, no gimmick motion. */
+h1, h2, h3 { text-wrap: balance; }
+p, .mh-status-line { text-wrap: pretty; }
+/* Table cells share one vertical rhythm (client link sat lower than the
+   invoice id beside it because cells were top-aligned + padded links). */
+th, td { vertical-align: middle; }
+
+/* ---- R44-D premium dents (chip density / pill width / reports dead
+   space / alignment). CSS-only: section components untouched.
+   Honesty rule: demo chips are quietened, never hidden — a croppable
+   money/report surface must still carry its marker. ---- */
+/* Chip density: the gold filled DEMO pill repeated per block was the
+   loudest element on calm screens. Same word, same warning colour,
+   outline-weight instead of fill-weight; tighter padding. */
+.mh-demo-chip {
+  padding: 2px 8px;
+  background: transparent;
+  vertical-align: middle;
+}
+/* Pills: one tighter geometry everywhere; never wider than their row. */
+.pill {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 2px 9px;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+.rep-pill { vertical-align: middle; }
+/* Reports list: 16/20 inline padding left ~40px dead bottom on
+   verdict-less cards (R43 dent 3). Tighter block padding; verdict
+   line (2nd span) in Inter, not serif-italic — one voice per card.
+   Selector is positional because the verdict span has no class;
+   when absent, nth-child(2) is the meta line, which only gains
+   the same sans/normal treatment it already had. */
+.rep-list-btn.rep-list-btn { padding: 13px 18px !important; }
+.rep-list-btn > span:nth-child(2) {
+  font-family: var(--font-sans) !important;
+  font-style: normal !important;
+  font-size: 14px !important;
+  font-weight: 500;
+  line-height: 1.5 !important;
+}
+@media (max-width: 767px) {
+  /* Pill width: status pill stole ~45% of a 390px row, clamping
+     titles mid-word (R43 dent 2). Cap + tighter padding returns
+     width to the title; word wraps inside the pill, never clips. */
+  .appr-pill.appr-pill, .tik-pill.tik-pill {
+    max-width: 108px;
+    padding: 3px 7px !important;
+    gap: 4px !important;
+    line-height: 1.3;
+    justify-content: center;
+  }
+  .rep-pill { padding: 3px 8px; font-size: 11px; }
+  /* Chip rows cut off at the right edge with no affordance
+     ("Changes requeste…"). Wrap instead of hiding a filter. */
+  .appr-chip-row.appr-chip-row, .tik-chip-row.tik-chip-row,
+  .rep-chooser.rep-chooser {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+}
