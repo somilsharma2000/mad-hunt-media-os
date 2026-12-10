@@ -1,5 +1,30 @@
 # Agency OS — Testing
 
+# CURRENT TEST EVIDENCE — 11 December 2026
+
+The latest audited repository commit is `9027d44b0efa821b1c84cfd6451bb02709dd9652`. GitHub Actions run #9 for this exact commit completed successfully for:
+- `guards`
+- `typecheck-build`
+- `test`
+- `proofs`
+
+The following jobs were skipped, not passed:
+- `smoke-load-health`
+- `real-build-guards`
+
+Run evidence: https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48410861239.
+
+Interpretation:
+- CI success is valid evidence for the jobs that actually ran.
+- It is not evidence that skipped jobs passed.
+- PGlite-based proofs are not equivalent to production PostgreSQL pooling/concurrency proof.
+- Build/test success does not prove hosted auth, production configuration, live integrations, real browser/device acceptance, restore, rollback or operational monitoring.
+- Any historical text below saying CI “never ran” is superseded by this dated evidence. Preserve it as historical context, not current status.
+
+Current release status: **BLOCKED** pending the production acceptance evidence listed in `docs/MASTER-DOCUMENT.md`.
+
+---
+
 ## R26-E gates (2026-12-09 IST) — supersedes gate facts below
 
 - One command: `node scripts/r26-gates.mjs` (ratchet) /

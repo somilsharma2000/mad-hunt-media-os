@@ -2048,3 +2048,85 @@ rejection row.
 | PUB-16 | OAuth token expired/revoked pre-publish | Worker, A | Execute | Blocked; reconnect required | Job blocked; connection flagged | 0 | Denial: token state, no token value | NOT_RUN staging |
 | PUB-17 | Successful, rejected, stopped, failed actions exist | Auditor/Super Admin | Inspect audit records | Actor, tenant, action, channel, content version, approval, timestamps, result all present | Audit rows immutable/tamper-evident | n/a | The records themselves | NOT_RUN staging |
 | PUB-18 | Client user, direct API/queue/alternate endpoint | Client, A | Bypass agency workflow to publish/control campaign | Denied and audited; no bypass | No job/outbox row | 0 | Denial: endpoint, actor, tenant | NOT_RUN staging |
+
+
+---
+
+# Appendix D — Current launch implementation baseline (11 December 2026)
+
+**Purpose:** Translate the existing product specification into an evidence-based launch decision. This appendix updates this same canonical master document; it does not create a competing specification.
+
+## D.1 Audited repository and CI evidence
+
+- Repository: `somilsharma2000/mad-hunt-media-os` (visibility observed as public during this audit; owner must confirm whether public source disclosure is intentional).
+- Audited base: `main` at commit `9027d44b0efa821b1c84cfd6451bb02709dd9652`.
+- GitHub Actions run #9 for that exact commit: overall success. Jobs that passed: `guards`, `typecheck-build`, `test`, `proofs`.
+- Jobs skipped: `smoke-load-health`, `real-build-guards`. A skipped job is NOT evidence of a pass.
+- Evidence: https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48410861239.
+- A dedicated hardening branch was created: `launch-hardening/2026-12-11`. Changes on that branch are proposals until independently reviewed and merged.
+
+## D.2 Launch blockers — must close before real-client production use
+
+| ID | Blocker | Required closure evidence |
+|---|---|---|
+| L-01 | Real identity and session lifecycle not proven; Keycloak deployment/spike and revocation must be completed | Real login for each role, MFA/step-up for privileged actions, revoked-session test returns 401, recovery and logout tested |
+| L-02 | Hosted API, PostgreSQL and Valkey deployment not proven | Production-like staging URLs, health/readiness, TLS, secrets, DB connectivity, queue worker and restart/recovery evidence |
+| L-03 | Strict real-build guards are skipped in ordinary CI and have not passed | Remove demo role self-selection and demo seed from production artifact; strict guards pass without weakening them |
+| L-04 | Integration adapters are documented as stubs / NOT_CONNECTED | Each integration either works end-to-end with approved test account and scopes or is explicitly disabled and excluded from launch scope; no fake Connected state |
+| L-05 | Database release and recovery safety not fully proven | Real PostgreSQL migration deploy, backup from independent storage, timed restore to a second host, integrity and tenant-isolation checks |
+| L-06 | Full browser/mobile acceptance not proven | Playwright tests for critical flows, role-by-role browser acceptance, real phone/tablet checks, screenshots/traces and no critical overflow/accessibility failures |
+| L-07 | Production monitoring and incident response not proven | API/web/worker/DB monitoring, actionable alerts, log redaction, incident runbook and tested alert delivery |
+| L-08 | Production rollback not rehearsed | Rehearsed application rollback and database-compatible recovery plan; rollback evidence recorded |
+| L-09 | Financial and external side effects require controlled validation | Razorpay sandbox webhook/replay/idempotency tests, invoice reconciliation, no real payment or bulk message during tests |
+| L-10 | Current deployment state is not independently confirmed in this audit | Verify Vercel deployment ID, target, domain/SSO, env configuration and exact deployed commit; never infer from an old DEPLOY.md entry |
+| L-11 | Public repository visibility | Owner confirms public visibility is intentional or changes repository access before sensitive operational details/configuration are added |
+| L-12 | Legal/accounting acceptance | Qualified CA/legal review of GST treatment, contracts, privacy/DPDP obligations, retention and incident obligations before real client onboarding |
+
+## D.3 Known implementation gaps carried forward
+
+The following items are explicitly recorded in repository evidence and must not be silently treated as complete:
+- Keycloak session revocation placeholder (G-3).
+- Break-glass instant alerting not wired (G-4).
+- Account Manager decision-rights matrix and corresponding assertions incomplete (G-5).
+- Preview read-only enforcement incomplete in legacy mutation services (G-13).
+- Account Manager dashboard still specification-only (G-14).
+- Client invoice/renewal recipient resolution incomplete (G-15).
+- Integrations are stubs; queue workers are not yet implemented according to README status.
+- No claim of complete UI/backend wiring from route count or build success alone.
+
+Re-audit each item against code before changing it; historical gap IDs may have been closed by later commits. If closed, attach current code/test evidence and update the status rather than deleting the history.
+
+## D.4 Implementation and change safety
+
+1. All changes are made on a non-production branch and proposed through pull requests.
+2. Never push changes directly to `main` or `master` as part of an autonomous repair.
+3. Never run production migrations, real payments, public publishing, bulk client communications, destructive deletes or credential rotation autonomously.
+4. Never weaken or delete a failing guard to obtain a green result. Fix the underlying defect or document a genuinely approved exception.
+5. Preserve current application behavior unless a requirement or verified defect justifies the change.
+6. Each fix must include a reproducer, root cause, minimal patch, regression test, before/after evidence and independent review.
+7. Keep secrets out of code, prompts, logs, artifacts and test fixtures.
+8. Mark every test `PASS`, `FAIL`, `BLOCKED`, `NOT_RUN` or `PARTIAL`; never convert skipped to passed.
+
+## D.5 Release gates
+
+A production candidate is eligible for owner review only when all critical gates have evidence:
+- Requirements and route-to-UI/API/database/permission traceability complete for the launch scope.
+- Real auth, session revocation and role/tenant isolation pass against real PostgreSQL.
+- Strict real-build guards pass.
+- All launch-scope integrations are verified or explicitly disabled.
+- Critical agency workflows pass end-to-end for Super Admin, Admin, Account Manager, Team and Client.
+- Finance/webhook/idempotency paths pass in sandbox.
+- Browser/mobile, accessibility and performance acceptance pass.
+- Backup restore and rollback are rehearsed.
+- Monitoring, alert delivery and incident runbooks are operational.
+- No unresolved Critical/High security findings or known data-loss risks.
+- Owner and required professional reviewers accept the release.
+
+## D.6 Launch scope discipline
+
+Do not make every possible integration or advanced module a launch prerequisite if it can be safely disabled. Define a minimum viable real-business launch scope, make disabled capabilities visibly unavailable, and do not represent them as working. Core client isolation, authentication, client onboarding, service configuration, project/task delivery, approvals, communication, billing records, audit and recovery are not optional for a real-client launch.
+
+## D.7 Current decision
+
+**PRODUCTION LAUNCH: BLOCKED.** This is a factual status based on missing evidence, not a judgement that the product cannot be launched later. Preview/demo use may continue only with explicit demo labelling, restricted access and no real client data, real money or production credentials.
+
