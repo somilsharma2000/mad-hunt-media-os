@@ -1,5 +1,17 @@
 # Deploy — Mad Hunt Media OS
 
+# CURRENT AUDIT — 11 December 2026 (supersedes stale historical status below)
+
+- Repository head audited: `main` at `9027d44b0efa821b1c84cfd6451bb02709dd9652`.
+- GitHub Actions run #9 for this exact commit: overall success. Verified successful jobs: `guards`, `typecheck-build`, `test`, `proofs`. `smoke-load-health` and `real-build-guards` were skipped. Run: https://github.com/somilsharma2000/mad-hunt-media-os/actions/runs/48410861239.
+- This proves the listed CI jobs only. It does **not** prove production deployment, real auth, hosted backend/database, live integrations, rendered browser/mobile acceptance, production load, monitoring, backup restore or rollback.
+- Historical entries below contain superseded claims such as “CI has never run” and “no GitHub remote”. Treat them as historical observations only, not current status.
+- No production deployment was performed by this audit. Current Vercel deployment ID, environment variables, domain/SSO state and live runtime were not independently re-verified in this pass.
+- Launch decision: **BLOCKED** until real authentication and session revocation, hosted API + PostgreSQL + Valkey, real migration/restore proof, enabled integrations with real test accounts, strict real-build guards, end-to-end role/client workflows, monitoring and rollback are evidenced.
+- Repository visibility is currently public. Review whether this is intentional before production secrets, private client configuration or sensitive operational material are introduced. Never commit credentials.
+
+---
+
 ## R26-E deploy gates (2026-12-09 IST)
 
 - Before any deploy: `node scripts/r26-gates.mjs` must ratchet-PASS;
